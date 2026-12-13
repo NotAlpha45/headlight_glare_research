@@ -1,0 +1,141 @@
+"""Tests for the full-car model.  Run:  uv run python -m unittest discover tests"""
+
+import math
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sim"))
+import fullcar as fc  # noqa: E402
+import halfcar_reference as hc  # noqa: E402
+import levelling_sim as ls  # noqa: E402
+
+
+def equivalent_fullcar(h):
+    """Full-car parameters with the same heave-pitch dynamics as the half-car set h."""
+    return dict(
+        ms=h["M"], Iy=h["I"], Ix=500.0, muf=h["mu"], mur=h["mu"], Lf=h["Lf"], Lr=h["Lr"],
+        ksf=h["kf"] / 2, ksr=h["kr"] / 2, csf=h["cf"] / 2, csr=h["cr"] / 2,
+        kaf=8000.0, kar=3000.0, Tf=1.5, Tr=1.5, kt=h["kt"] / 2, h_s=h["h_cg"],
+    )  # fmt: skip
+
+
+class HalfCarRegression(unittest.TestCase):
+    def test_symmetric_inputs_reproduce_half_car(self):
+        """Equal left/right profiles, centred loads, no curve, no crossfall."""
+        h = hc.MIDSIZE
+        p = equivalent_fullcar(h)
+        T = np.arange(0, 120, hc.DT)
+        V = 14.0 + 3.0 * np.sin(0.2 * T)
+        S = np.cumsum(V) * hc.DT
+        Acc = np.gradient(V, hc.DT)
+        gamma = 0.06 * np.sin(S / 150)
+        s = np.arange(-20, S[-1] + 20, 0.05)
+        z = fc.coherent_pair(
+            s.size, 0.05, 256e-6, *(np.random.default_rng(i) for i in (1, 2)), 1.5
+        )[0] + 9.0 * (1 - np.cos(s / 150))
+        z[(s > 300) & (s < 303.7)] += 0.075
+
+        def zr(x):
+            return np.interp(x, s, z)
+
+        Fz = np.where(T > 40, -2500.0, 0.0)
+        My = 2.35 * Fz * -1
+        Xh, _ = hc.simulate(h, T, S, Acc, gamma, Fz, My, zr)
+        My_tot = My + 0.5 * h["M"] * (Acc + hc.G * np.sin(gamma)) * h["h_cg"]
+        f, r = zr(S + h["Lf"]), zr(S - h["Lr"])
+        Xf, _ = fc.simulate(p, np.stack([f, f, r, r, Fz, My_tot, 0 * T], axis=1), hc.DT)
+        self.assertGreater(np.ptp(Xh[:, 1]), math.radians(3))  # the case is not trivial
+        self.assertLess(np.abs(Xf[:, 1] - Xh[:, 1]).max(), 1e-9)  # pitch (rad)
+        self.assertLess(np.abs(Xf[:, 0] - Xh[:, 0]).max(), 1e-9)  # heave (m)
+        self.assertLess(np.abs(Xf[:, 2]).max(), 1e-9)  # no roll
+
+
+class Statics(unittest.TestCase):
+    def test_roll_under_offset_load(self):
+        """Roll moment balance: load moment = roll stiffness of springs, bars and tyres."""
+        for name in fc.VEHICLES:
+            p = fc.vehicle(name)
+            q = fc.static(p, 100.0, 0.0, 0.4)
+            _, Y = fc.wheel_xy(p)
+            tyre = p["kt"] * q[3:] @ Y  # roll moment carried by the tyres
+            gravity = p["ms"] * fc.G * p["h_s"] * q[2]
+            self.assertAlmostEqual(tyre, -100 * fc.G * 0.4 + gravity, places=6)
+            self.assertLess(q[2], 0)  # load on the left lowers the left side
+
+    def test_left_curve_leans_right(self):
+        p = fc.vehicle("sedan")
+        U = np.zeros((2000, 7))
+        U[:, 6] = p["ms"] * p["h_s"] * 1.0
+        X, _ = fc.simulate(p, U, 0.01)
+        self.assertGreater(X[-1, 2], 0)
+
+
+class EyeAngle(unittest.TestCase):
+    def test_hand_calculation(self):
+        """d = 50 m, lamp 0.6 m left and 0.6 m high, eye 3.5 m left and 1.1 m high,
+        pitch +1 deg, roll +2 deg, lamp raised 0.02 m.
+
+        Vector to the eye: (50, 2.9, 0.48), length 50.0863 m.
+        Body z axis in road axes: (-sin1 cos2, -sin2, cos1 cos2)
+                                = (-0.0174418, -0.0348995, 0.9992386).
+        z = -0.872090 - 0.101209 + 0.479635 = -0.493664 -> elevation -0.564736 deg.
+        Level lamp: (50, 2.9, 0.5), asin(0.5/50.0865) = 0.571980 deg.
+        Aim error at the eye = 1.136716 deg (1 from pitch, 0.116 roll, 0.023 height,
+        less small second-order terms)."""
+        th, ph = np.radians([1.0, 2.0])
+        el = fc.eye_elevation(th, ph, 0.02, 0.0, 50.0, 0.6, 0.6, y_eye=3.5, h_eye=1.1)
+        self.assertAlmostEqual(math.degrees(el), -0.564736, places=4)
+        err = fc.eye_error(th, ph, 0.02, 0.0, 50.0, 0.6, 0.6)
+        self.assertAlmostEqual(math.degrees(err), 1.136716, places=4)
+
+    def test_roll_error_is_the_same_for_both_lamps(self):
+        """Beam tilt plus lamp height: (y_eye - y) ph / d + y ph / d = y_eye ph / d."""
+        p = fc.vehicle("sedan")
+        e = ls.lamp_errors(p, 0.0, 0.03, 0.0, 50.0)
+        for side in ("left", "right"):
+            self.assertAlmostEqual(e[side][0], 3.5 * 0.03 / 50, delta=2e-5)
+
+    def test_eye_follows_the_curve(self):
+        """Inside a circular curve the road leaves the tangent by about d^2 / 2R."""
+        s = np.arange(0, 500, 0.05)
+        road = dict(s=s, **ls.horizontal(s, [(250, 1, 300.0, 30.0, 200.0, None)], 0.02))
+        off, _, ok = ls.eye_road(road, np.array([50.0, 200.0]), 50.0)
+        self.assertAlmostEqual(off[0], 0.0, places=9)
+        self.assertAlmostEqual(off[1], 50**2 / 600, delta=0.02)
+        self.assertTrue(ok.all())
+
+    def test_correction_cancels_pitch_on_axis(self):
+        e = fc.eye_error(0.03, 0.0, 0.0, -0.03, 50.0, 3.5, 0.6)
+        self.assertAlmostEqual(float(e), 0.0, places=9)
+
+
+class SensorAndRoad(unittest.TestCase):
+    def test_three_axis_removes_static_roll(self):
+        p = fc.vehicle("sedan")
+        X = np.zeros((50, 14))
+        X[:, 1], X[:, 2] = 0.08, 0.06
+        f = fc.specific_force(
+            p, X, 0 * X, np.zeros(50), np.zeros(50), np.zeros(50), 0.01
+        )
+        self.assertAlmostEqual(fc.tilt(f, True)[25], 0.08, places=12)
+        self.assertGreater(fc.tilt(f)[25], 0.08)
+
+    def test_coherence(self):
+        """The generated pair has equal spectra and the target coherence."""
+        from scipy.signal import coherence
+
+        a, b = fc.coherent_pair(
+            2**18, 0.05, 64e-6, *(np.random.default_rng(i) for i in (3, 4)), 1.4
+        )
+        self.assertAlmostEqual(a.std() / b.std(), 1.0, delta=0.03)
+        n, c2 = coherence(a, b, fs=20.0, nperseg=4096)
+        m = (n > 0.08) & (n < 0.5)
+        target = np.exp(-2 * fc.RHO * 1.4 * n[m])
+        self.assertLess(np.abs(c2[m] - target).mean(), 0.05)
+
+
+if __name__ == "__main__":
+    unittest.main()

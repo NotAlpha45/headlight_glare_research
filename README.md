@@ -5,7 +5,7 @@ Code and manuscript for **Low-Cost Stop-Referenced Accelerometer Headlamp Levell
 Vehicle load pitches headlamps upward and raises glare for oncoming drivers. "Stop-referenced" levelling uses one accelerometer and attributes tilt changes at standstill to load. The principle is established prior art. This project studies when it works and when it fails:
 
 1. a **glare model** that maps vertical aim error to a change in de Boer rating, using measured photometry of 66 low-beam lamps from ten vehicle models;
-2. a **simulation study** of levelling strategies on a 12 km Calgary-style route and 60 randomised drives: half-car dynamics, ISO 8608 roughness, load changes, undetected creep, standstill disturbances, winter temperature swings and error accumulation over weeks;
+2. a **simulation study** of levelling strategies on a 12 km Calgary-style route and 60 randomised drives: 7-DOF full-car dynamics (heave, pitch, roll) for a compact sedan and a van, partly correlated ISO 8608 roughness in both wheel tracks, curves, one-wheel potholes, load changes, undetected creep, standstill disturbances, winter temperature swings and error accumulation over weeks;
 3. a **low-cost design** with wheel-tick motion gating and a door-triggered reference;
 4. a **staged experimental protocol** (bench, vehicle load cases, on-road photometry, human-factors rating).
 
@@ -19,10 +19,13 @@ Vehicle load pitches headlamps upward and raises glare for oncoming drivers. "St
 ├── refs.bib                          # bibliography
 ├── figs/                             # figures used by the manuscript (PDF + PNG)
 ├── sim/
-│   ├── levelling_sim.py              # simulation module: all models, experiments and figures
+│   ├── levelling_sim.py              # simulation module: strategies, experiments and figures
+│   ├── fullcar.py                    # 7-DOF full car, published parameter sets, road and lamp geometry
+│   ├── halfcar_reference.py          # former half-car, used by the regression test only
 │   ├── levelling_sim.ipynb           # notebook that runs the module and shows the results
 │   ├── data/low_beam_photometry.csv  # photometry transcribed from NHTSA FMVSS 108 test reports
-│   └── results/results.json          # generated (git-ignored)
+│   └── results/                      # results.json is generated (git-ignored); results_halfcar.json: earlier half-car results
+├── tests/test_fullcar.py             # regression against the half-car, geometry and sensor checks
 ├── pyproject.toml / uv.lock          # uv-managed environment
 └── README.md
 ```
@@ -41,28 +44,30 @@ uv sync            # creates .venv with numpy, scipy, matplotlib, pandas + Jupyt
 uv run python sim/levelling_sim.py                                                        # script
 uv run jupyter nbconvert --to notebook --execute --inplace sim/levelling_sim.ipynb        # notebook, headless
 uv run jupyter lab sim/levelling_sim.ipynb                                                # notebook, interactive
+uv run python -m unittest discover tests                                                  # tests
 ```
 
-A full run takes about 4–5 minutes on eight cores. It writes `sim/results/results.json` and regenerates the seven data figures in `figs/`.
+A full run takes about 3–4 minutes on two cores. It writes `sim/results/results.json` and regenerates the nine data figures in `figs/`.
 
 ## Headline results
 
-Levelling error, mid-size car, ISO 8608 class C. P95 is the 95th percentile of absolute error over driving time.
+Levelling error of the worse lamp at an oncoming eye 50 m ahead, ISO 8608 class C. P95 is the 95th percentile of absolute error over driving time. The sedan is a BMW 320i and the van a VW Vanagon, the two complete published parameter sets used. Scripted drive: sedan, centred loads.
 
-| Strategy | Randomised drives, P95 (95% CI) | Scripted drive, P95 | Scripted drive, P95 before in-motion load change |
-|---|---|---|---|
-| None | 1.89° (1.75–1.97) | 2.41° | 2.41° |
-| SR naive | 1.82° (1.39–2.05) | 2.94° | 2.55° |
-| SR gated | 0.55° (0.50–0.61) | 0.60° | 0.44° |
-| SR gated + EOL calibration | 0.53° (0.48–0.58) | 0.55° | 0.35° |
-| SR gated + EOL + door logic | 0.43° (0.39–0.47) | 0.50° | 0.24° |
-| Rear axle-height sensor, trunk calibration | – | 0.29° | 0.29° |
-| Front + rear axle-height sensors | – | 0.31° | 0.31° |
+| Strategy | Randomised, sedan, P95 (95% CI) | Randomised, van, P95 (95% CI) | Scripted drive, P95 | Scripted drive, P95 before in-motion load change |
+|---|---|---|---|---|
+| None | 2.80° (2.66–2.95) | 1.59° (1.51–1.71) | 3.55° | 3.55° |
+| SR naive | 1.62° (1.39–1.80) | 1.56° (1.35–1.71) | 3.04° | 2.64° |
+| SR gated | 0.72° (0.63–0.88) | 0.53° (0.48–0.61) | 0.79° | 0.55° |
+| SR gated + EOL calibration | 0.69° (0.59–0.87) | 0.51° (0.46–0.61) | 0.69° | 0.35° |
+| SR gated + EOL + door logic | 0.54° (0.47–0.60) | 0.41° (0.36–0.44) | 0.60° | 0.25° |
+| Rear axle-height sensor, trunk calibration | – | – | 0.34° | 0.30° |
+| Front + rear axle-height sensors | – | – | 0.46° | 0.46° |
 
 SR = stop-referenced; EOL = end-of-line sensitivity calibration.
 
-- **No accelerometer variant meets the ±0.25° target over whole drives.** Well-calibrated axle-height sensors do better. The case for the accelerometer is cost and retrofit, not accuracy.
-- A naive implementation is worse than no levelling in 69% of the drives with an undetected creep. Without a creep it is much better than none (P95 0.75° against 1.91°).
+- **No accelerometer variant meets the ±0.25° target over whole drives.** With centred loads, well-calibrated axle-height sensors do better, so the case for the accelerometer is then cost and retrofit, not accuracy. With loads on one side, sensors on the other side of the sedan do worse (0.64–0.71° against 0.55°).
+- A naive implementation is worse than no levelling in 26% (sedan) and 58% (van) of the drives with an undetected creep. Without a creep it is much better than none (P95 0.71° against 2.76° on the sedan).
+- Body roll matters little on straight roads (about 0.1° at 50 m) but adds up to 0.6° in a 0.14 g curve, which pitch levelling cannot correct. Both lamps see the same roll error. A three-axis tilt estimate gives the same levelling accuracy as a two-axis one.
 - Main failure modes: load changes within about 2 s of stopping, load changes in motion, attitude scatter at standstill, and error accumulation over days. Stop-only updating needs an absolute in-motion correction.
 - Aim error costs little discomfort until the oncoming eye crosses the cutoff. At 50 m the median loss is 0.1–0.3 de Boer points at 0.25° and about 1.4–1.5 points at 1°. There is no single "points per degree" value.
 - Crest curves at minimum design K can displace an oncoming eye toward the beam by *up to* 1.0–2.7° for a few seconds. These are upper bounds from design standards, not measurements of Calgary streets.
@@ -73,13 +78,14 @@ SR = stop-referenced; EOL = end-of-line sensitivity calibration.
 |---|---|
 | Glare model and photometry | §III, Table III, Fig. 1 |
 | Estimator and patent comparison | §IV-C, Algorithm 1, Table V |
-| Vehicle model, route, disturbances, strategies | §V-A to V-C, Table VII, Fig. 3 |
+| Vehicle model, route, disturbances, strategies, aim error at the eye | §V-A to V-C, Table VII, Fig. 3 |
 | Randomised drives | §V-D, Table VIII |
-| Scripted drive, baselines, ablations | §V-E, Table IX, Figs. 4–6 |
-| Failure modes | §V-F, Fig. 7 |
-| Winter temperature swings | §V-G |
-| Vertical curves | §V-H, Table X, Fig. 8 |
-| Translation to glare; ADB mask shift | §V-I; §VI |
+| Scripted drive, baselines, ablations, one-sided loads | §V-E, Tables IX and X, Figs. 4–6 |
+| Roll, lamps, two-axis and three-axis tilt | §V-F, Figs. 7–8 |
+| Failure modes | §V-G, Fig. 9 |
+| Winter temperature swings | §V-H |
+| Vertical curves | §V-I, Table XI, Fig. 10 |
+| Translation to glare; ADB mask shift | §V-J; §VI |
 
 ## Photometry data
 
@@ -97,4 +103,4 @@ pdflatex Headlight_Glare_IEEE && bibtex Headlight_Glare_IEEE && pdflatex Headlig
 
 ## Limitations
 
-The model is a linear, small-angle half-car without roll or tyre enveloping, and loads act as external forces. The mid-size parameters, standstill disturbances, anti-pitch fraction, CG height, temperature profile, hump and pothole geometry, wheel-tick resolution, compensation residual, door timing and camera model are assumptions. So are the distributions behind the randomised drives. The assumed standstill disturbance largely sets the reported accuracy. See §VIII of the manuscript.
+The model is a linear, small-angle full car without tyre enveloping, with quasi-static cornering, and loads act as external forces. The two parameter sets describe older vehicles and come from a secondary source (CommonRoad, after DOT HS 807 956); no complete set was found for a current mid-size car or SUV. The sedan pitches 2.4° under 250 kg in the trunk, more than is typical. Standstill disturbances, anti-pitch fraction, lamp, sensor and load positions, temperature profile, hump and pothole geometry, wheel-tick resolution, compensation residual, door timing and camera model are assumptions. So are the distributions behind the randomised drives. The assumed standstill disturbance largely sets the reported accuracy. See §VIII of the manuscript.
