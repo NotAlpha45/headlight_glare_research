@@ -17,18 +17,18 @@
 
 \begin{document}
 
-\title{Low-Cost Stop-Referenced Accelerometer Headlamp Levelling for Glare Reduction: An Irritation Model, a Calgary Simulation Study, and a Staged Experimental Protocol}
+\title{Low-Cost Stop-Referenced Accelerometer Headlamp Levelling for Glare Reduction: A Photometry-Based Glare Model, a Calgary Simulation Study, and a Staged Experimental Protocol}
 
 \author{Maheen~Mashrur~Hoque%
 \thanks{M. M. Hoque is with the Department of Electrical and Software Engineering, Schulich School of Engineering, University of Calgary, Calgary, AB, Canada (e-mail: mashrurmaheen@gmail.com).}%
-\thanks{Draft prepared December 2026. All simulation results in this paper are model outputs under stated assumptions; no vehicle or human-subject data have yet been collected.}}
+\thanks{Draft prepared December 2026. All levelling results in this paper are model outputs under stated assumptions; no vehicle or human-subject data have yet been collected.}}
 
 \markboth{Draft manuscript, December 2026}{Hoque: Stop-Referenced Accelerometer Headlamp Levelling}
 
 \maketitle
 
 \begin{abstract}
-Oncoming-headlamp glare is now a mainstream public concern in Canada: a 2026 Transport Canada consultation drew more than 361\,000 responses and 92\% of respondents rated glare serious or very serious. Discomfort glare is driven chiefly by illuminance at the other driver's eye, and that illuminance is extremely sensitive to vertical beam aim. Using the Schmidt-Clausen--Bindels model and published intensity data, we show that each degree of upward aim error worsens the de Boer rating by about two points, roughly six times the penalty attributable to a cool-white LED spectrum. Automatic levelling that holds aim against load is therefore the most cost-effective glare lever. Accelerometer-based ``stop-referenced'' levelling is established prior art (Koito US~8,838,343/RE49,609 and successors; GM US~9,623,877); we do not claim the principle. Our contributions are (i) a quantitative irritation model that maps pitch error to eye-illuminance multipliers and de Boer change; (ii) an open, low-cost, retrofit-oriented design built around an AEC-Q100 MEMS accelerometer with explicit settling, motion gating, plausibility and temperature compensation; (iii) a simulation study using Calgary as the reference city for its varied road types, with a half-car model on a 12\,km route with grades to 12\%, City of Calgary and Alberta vertical-curve $K$ values, ISO~8608 class B/C roughness, speed humps, potholes, winter load changes and a $-30$ to $+30\,^\circ$C thermal swing; and (iv) a staged bench, vehicle, on-road photometric and human-factors protocol. In simulation, a gated stop-referenced design held the quasi-static levelling error to a 95th percentile of $0.06\deg$ before an in-motion load change (with end-of-line sensitivity calibration), versus $2.7\deg$ unlevelled; a naive implementation was worse than no levelling in the downward direction ($-3.1\deg$, cutting cutoff road reach from 48\,m to 9\,m). Vertical-curve geometry on Calgary streets displaces an oncoming eye relative to the beam by $1$--$3\deg$, an order of magnitude more than levelling residuals, so levelling cannot remove crest glare. The protocol is designed for execution at the University of Calgary.
+Vehicle load pitches headlamps upward and raises glare for oncoming drivers. Accelerometer-based ``stop-referenced'' levelling, which attributes tilt changes at standstill to load, is established prior art; we study when it works and when it fails. First, we map aim error to de Boer rating using measured photometry of 66 low-beam lamps from ten vehicle models. The effect is strongly nonlinear: at 50\,m, an upward error of 0.25\deg{} costs a median of 0.1 (halogen) to 0.3 (LED) points, but 1\deg{} costs 1.4 to 1.5 points because the eye crosses the cutoff. Second, we simulate levelling strategies with a half-car model on a 12\,km Calgary-style route. Over 60 randomised drives, the 95th-percentile levelling error was 1.89\deg{} without levelling, 0.55\deg{} with settling and wheel-tick motion gating, and 0.43\deg{} with added sensitivity calibration and door-event logic. None of these met our $\pm0.25\deg$ target over whole drives, and on a scripted drive conventional axle-height sensors calibrated for the load performed better. A naive version was worse than no levelling in 69\% of drives that contained an undetected creep. Load changes within about 2\,s of stopping, load changes in motion, and error accumulation over days are the main failure modes; the last makes an absolute in-motion correction necessary. Third, we specify a staged bench, vehicle, road and human-factors protocol to test these predictions.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -37,37 +37,39 @@ Headlamp glare, automatic headlamp levelling, vehicle pitch estimation, MEMS acc
 
 %=====================================================================
 \section{Introduction}
-\IEEEPARstart{H}{eadlamp} glare has moved from an engineering footnote to a policy issue. Transport Canada's 2026 public consultation received more than 361\,000 responses; 92\% of respondents rated glare serious or very serious, 53\% experience it at least daily, 97.4\% named oncoming vehicles as the main source, and 65\% supported better aiming as a remedy \cite{tc2026survey,globalnews2026}. In the United Kingdom, a Department for Transport study of 1\,850 drivers found that more than half had reduced or stopped night driving, or wished to, because of glare, and instrumented-car data linked reported glare to vehicle pitch and roll \cite{trl2025}. Crash evidence is weaker: glare appears in only 0.1--0.2\% of police-reported nighttime crashes in eleven U.S.\ states, with no upward trend \cite{brumbelow2026}, while better-rated headlights are associated with fewer nighttime crashes \cite{brumbelow2022}. Glare is therefore primarily a comfort, mobility and exposure problem, and any remedy must not purchase lower glare with lower forward visibility.
+\IEEEPARstart{H}{eadlamp} glare has moved from an engineering footnote to a policy issue. A 2026 Transport Canada consultation received 361\,438 valid responses. Of those who responded, 92\% rated glare serious or very serious, 53\% experienced it daily, 97\% named oncoming vehicles as a source, and 65\% supported requiring proper headlamp aim \cite{tc2026results}. This was an open, self-selected survey: Transport Canada states that it must not be used to estimate how common these concerns are among Canadian drivers. In the United Kingdom, a Department for Transport study of 1\,850 drivers found that more than half had reduced or stopped night driving, or wished to, because of glare, and instrumented-car data linked reported glare to vehicle pitch and roll \cite{trl2025}. Crash evidence is weaker: glare appears in only 0.1--0.2\% of police-reported nighttime crashes in eleven U.S.\ states, with no upward trend \cite{brumbelow2026}, while better-rated headlights are associated with fewer nighttime crashes \cite{brumbelow2022}. Glare is therefore primarily a comfort, mobility and exposure problem, and any remedy must not purchase lower glare with lower forward visibility.
 
-The physics points to a specific lever. Discomfort glare scales with illuminance at the observer's eye \cite{schmidtclausen1974,nhtsa809672}, and low-beam intensity rises steeply just above the cutoff, so a beam aimed half a degree high roughly doubles the light delivered to an oncoming driver \cite{bullough2025dvn}. Vehicle load alone can pitch a car nose-up by about 1.5\deg{} (2.6\%), wider than the entire UNECE in-use aim window \cite{lottner2025,unr48}. Field surveys show that in-use misaim is common: 62\% of 100 in-use U.S.\ vehicles had at least one low beam misaimed by more than the SAE tolerance \cite{nhtsa811043}. Europe mandates automatic levelling for dipped beams above 2\,000\,lm \cite{unr48}, but the North American fleet has no comparable requirement, and even European production systems allowed blinding under full load in a BASt study \cite{kosmas2019}.
+Vertical aim is one lever. Discomfort glare scales with illuminance at the observer's eye \cite{schmidtclausen1974,nhtsa809672}, and low-beam intensity rises steeply across the cutoff. Vehicle load alone can pitch a car nose-up by about 1.5\deg{} (2.6\%) \cite{lottner2025}, more than the width of the UNECE in-use inclination window \cite{unr48}. Field surveys show that in-use misaim is common: 62\% of 100 in-use U.S.\ vehicles had at least one low beam misaimed by more than the SAE tolerance \cite{nhtsa811043}. UNECE rules require levelling where load would otherwise move the beam outside its limits, and automatic levelling above 2\,000\,lm \cite{unr48,lottner2025}. North American rules have no comparable requirement \cite{lottner2025}, and even European production systems allowed blinding under full load in a BASt study \cite{kosmas2019}.
 
-Accelerometer-only levelling is attractive because a single low-cost MEMS device replaces axle-height sensors and their failure-prone linkages. The principle is not new. Koito's US~8,838,343 (priority 2010, reissued as RE49,609) attributes changes in total tilt while moving to the road and changes while stopped to vehicle attitude \cite{koito8838343}; later Koito filings add reference correction, plausibility checks and in-motion regression \cite{koitoEP2402212,koito9969321,koito10676016}, and GM's US~9,623,877 separates grade from pitch with an observer \cite{gm9623877}. We therefore present the stop-referenced method as prior art and claim the following, narrower contributions:
-Calgary, Alberta, is used throughout as the reference city because its network packs a wide variety of road types into one municipality: freeways and arterials, residential streets as steep as 12\%, short crest and sag curves set by river-valley terrain, a large share of poor-condition pavement, and winter temperature swings of 60\,K. A design that holds aim across this range should transfer to most North American cities.
+Accelerometer-only levelling is attractive because one low-cost MEMS device replaces axle-height sensors and their linkages. The principle is not new. Koito's US~8,838,343 (priority 2010, reissued as RE49,609) attributes changes in total tilt while moving to the road and changes while stopped to vehicle attitude, and takes the reference only after the body has settled \cite{koito8838343}. Later Koito filings add reference correction, plausibility checks, door signals and in-motion regression \cite{koitoEP2402212,koito9969321,koito10676016}, and GM's US~9,623,877 separates grade from pitch with an observer \cite{gm9623877}. We therefore claim neither the principle nor settling. We found no published accuracy, in degrees, for these methods, and no public account of when they fail. Our contributions are:
 \begin{enumerate}
-\item A \emph{quantitative irritation model} that links vertical aim error to an eye-illuminance multiplier and a change in the de Boer rating, and that is used throughout as the figure of merit.
-\item An \emph{open, low-cost, retrofit-oriented design} with explicit, testable rules for settling, wheel-tick motion gating, plausibility, temperature compensation and fail-safe behaviour.
-\item A \emph{Calgary-specific simulation validation} covering grades and vertical curves from City of Calgary and Alberta design standards, ISO~8608 roughness, potholes and speed humps, winter load changes and thermal drift, with ablations that show which design features matter.
-\item A \emph{staged experimental protocol} (bench, regulatory load cases, on-road photometry, human-factors rating) with hypotheses, pass criteria, sample-size justification and a budget-conscious equipment list.
+\item A \emph{glare model based on measured photometry} that maps vertical aim error to a change in de Boer rating as a function of distance, nominal aim and lamp type, with the spread between vehicle models.
+\item A \emph{simulation study} that quantifies the accuracy and the failure modes of stop-referenced levelling: undetected creep, early load changes, standstill disturbances, sensitivity error, in-motion load changes, key-off temperature swings and accumulation over weeks. It includes ablations, randomised drives and conventional axle-sensor baselines.
+\item A \emph{low-cost design} that adds wheel-tick motion gating below the wheel-speed cut-off and a door-triggered early reference to the known principle.
+\item A \emph{staged experimental protocol} whose hypotheses and pass criteria are matched to the simulation's predictions.
 \end{enumerate}
-Section~\ref{sec:related} reviews the literature. Section~\ref{sec:model} develops the irritation model; Section~\ref{sec:design} the system; Section~\ref{sec:sim} the simulation; Section~\ref{sec:adb} relates the design to adaptive driving beams (ADB); Section~\ref{sec:exp} specifies experiments; Sections~\ref{sec:lim} and~\ref{sec:concl} discuss limitations and conclude.
+
+Calgary, Alberta, is the reference city because one municipality contains freeways and arterials, residential streets as steep as 12\%, short crest and sag curves, a large share of poor-condition pavement, and winter temperature swings of up to 60\,K at the sensor (assumed). The route is synthetic: it follows Calgary and Alberta design standards, not surveyed streets.
+
+Section~\ref{sec:related} reviews the literature. Section~\ref{sec:model} develops the glare model; Section~\ref{sec:design} the system; Section~\ref{sec:sim} the simulation; Section~\ref{sec:adb} relates the design to adaptive driving beams (ADB); Section~\ref{sec:exp} specifies experiments; Sections~\ref{sec:lim} and~\ref{sec:concl} discuss limitations and conclude.
 
 %=====================================================================
 \section{Related Work}\label{sec:related}
 
 \subsection{Discomfort and disability glare: foundations}
-Headlamp discomfort glare is conventionally rated on the 9-point de Boer scale (1 = unbearable, 3 = disturbing, 5 = just acceptable, 7 = satisfactory, 9 = just noticeable) \cite{lrcglare}. The Schmidt-Clausen and Bindels formula predicts that rating from eye illuminance, glare angle and adaptation luminance and remains the reference model for vehicle lighting \cite{schmidtclausen1974}. Disability glare follows the Stiles--Holladay lineage codified, with age and pigmentation terms, in CIE~146/147:2002 \cite{cie2002glare}; CIE~243:2021 is the current CIE report specific to road and vehicle-lighting discomfort glare \cite{cie243}. Theeuwes \emph{et al.}\ connected simulated oncoming glare to degraded driving performance \cite{theeuwes2002}. University of Michigan work in the 1990s and 2000s examined source area \cite{sivak1990}, mounting height \cite{sivak1997} and the shift to HID and LED spectra \cite{sivak2004,sivak2005}.
+Headlamp discomfort glare is conventionally rated on the 9-point de Boer scale (1 = unbearable, 3 = disturbing, 5 = just acceptable, 7 = satisfactory, 9 = just noticeable) \cite{lrcglare}. The Schmidt-Clausen and Bindels formula predicts that rating from eye illuminance, glare angle and adaptation luminance and remains the reference model for vehicle lighting \cite{schmidtclausen1974}. Disability glare follows the Stiles--Holladay lineage codified, with age and pigmentation terms, in CIE~146/147:2002 \cite{cie2002glare}; CIE~243:2021 is the CIE report specific to road and vehicle-lighting discomfort glare \cite{cie243}. Theeuwes \emph{et al.}\ connected simulated oncoming glare to degraded driving performance \cite{theeuwes2002}. University of Michigan work examined source area \cite{sivak1990}, mounting height \cite{sivak1997} and the shift to HID and LED spectra \cite{sivak2004,sivak2005}.
 
 \subsection{Spectrum, aim and mounting height}
-Lighting Research Center (LRC) studies found that bluer HID and LED sources produce more discomfort at equal photopic illuminance \cite{bullough2002,bullough2003sae}, explained by elevated short-wavelength sensitivity for extrafoveal glare \cite{bullough2009}; at equal photopic illuminance halogen needs 25--50\% more light to be judged as glaring as HID \cite{nhtsa809672}. Disability glare depends mainly on illuminance at the eye. NHTSA measured oncoming eye illuminance of 0.73, 0.91, 1.17 and 3.16\,lx for lamp heights of 660, 850, 870 and 1\,120\,mm, with roughly 1.8 de Boer points separating the lowest and highest lamps \cite{nhtsa810947}. Bullough's field analyses of levelness indicate that in-use vertical aim varies substantially \cite{bullough2013}. A Transport Canada study presented at ESV~2026 found discomfort rose with illuminance and mounting height, with HID and LED at medium or high mounting the worst, and concluded that glare depends on light output and geometry rather than technology alone \cite{lau2026esv}.
+Lighting Research Center (LRC) studies found that bluer HID and LED sources produce more discomfort at equal photopic illuminance \cite{bullough2002,bullough2003sae}, explained by elevated short-wavelength sensitivity for extrafoveal glare \cite{bullough2009}; halogen needs 25--50\% more light to be judged as glaring as HID \cite{nhtsa809672}. Disability glare depends mainly on illuminance at the eye. NHTSA measured oncoming eye illuminance of 0.73, 0.91, 1.17 and 3.16\,lx for lamp heights of 660, 850, 870 and 1\,120\,mm, with roughly 1.8 de Boer points separating the lowest and highest lamps \cite{nhtsa810947}. In a 2026 Transport Canada study with 23 drivers and nine vehicles, discomfort rose with illuminance and mounting height, HID and LED lamps at medium or high mounting were the worst, and driver responses to them were slower. The authors concluded that glare depends on light output and geometry rather than lamp technology alone; aim was not manipulated \cite{lau2026esv}. Bullough's field analyses show that in-use vertical aim varies substantially \cite{bullough2013}, and he has proposed intensity limits below the cutoff weighted by how often each misaim occurs \cite{bullough2025dvn}.
 
 \subsection{Driver age, judgement and crash outcomes}
-In Canada, a 2026 Transport Canada study found discomfort glare rising with both eye illuminance and mounting height, with HID and LED lamps worst at medium and high mounting and slower driver responses under them, concluding that glare depends on light output and geometry rather than lamp technology alone \cite{lau2026esv}. The University of Waterloo's D\&ZZLE device was developed to test glare disability in older adults \cite{waterloodazzle}. Age enters all CIE disability-glare equations \cite{cie2002glare}. Drivers overestimate their ability to see pedestrians under glare \cite{borzendowski2015}, and intraocular straylight predicts night-driving performance only modestly \cite{ungewiss2022}. Nighttime glare crashes over-represent older drivers, older vehicles and undivided low-speed roads, and lane departure is the most common response \cite{brumbelow2026}.
+Age enters all CIE disability-glare equations \cite{cie2002glare}, and the University of Waterloo's D\&ZZLE device was developed to test glare disability in older adults \cite{waterloodazzle}. Drivers overestimate their ability to see pedestrians under glare \cite{borzendowski2015}, and intraocular straylight predicts night-driving performance only modestly \cite{ungewiss2022}. Nighttime glare crashes over-represent older drivers, older vehicles and undivided low-speed roads, and lane departure is the most common response \cite{brumbelow2026}.
 
 \subsection{Rating methods and recent modelling}
 Category ratings, including de Boer, are biased by stimulus range, anchoring and order; Fotios and Kent recommend range demonstrations, counterbalancing and adjustment procedures \cite{fotios2021}. Modelling is moving toward visual-system-based predictors \cite{vissenberg2023} and multi-source formulas \cite{girard2021}. IIHS track work found curve-adaptive lighting did not increase oncoming glare \cite{reagan2016}. The literature has shifted from static laboratory studies to crash epidemiology \cite{brumbelow2022,brumbelow2026} and naturalistic eye-point measurement \cite{trl2025}. Gaps relevant here are (i) few studies of \emph{dynamic}, pitch-driven glare exposure, (ii) dated in-use aim prevalence data, and (iii) no study, to our knowledge, that quantifies glare on crest and sag curves as a function of aim.
 
 \subsection{Automatic levelling and pitch estimation}
-Table~\ref{tab:levelling} summarises sensing approaches. Classical systems use inductive axle-height sensors: semi-static systems (load only) adjust after a few seconds, dynamic systems within fractions of a second using stepper actuators, and compact cars may omit the front sensor \cite{hellalevelling}. Accelerometer-only levelling was patented by Koito from 2010 \cite{koito8838343,koitoEP2402212,koito9969321,koito10676016}; the later patents add line-fit estimation of attitude from longitudinal versus vertical acceleration while driving, adaptive buffers reset on door events, and hold-axis behaviour after faults, implying that stop-only updating was insufficient in production. GM's observer separates body pitch from grade using pitch rate \cite{gm9623877}. Ford's ISAL~2025 paper estimates pitch from the ADAS camera's average focus of expansion, captures tyre effects that axle sensors miss, and notes that full automation of levelling will be expected for new UNECE type approvals from September 2027 and for all new registrations from September 2030 \cite{lottner2025}. The vehicle-dynamics literature estimates road grade with orientation filters on low-cost IMUs validated against airborne LiDAR \cite{jauch2018} and with EKF fusion of longitudinal models and GPS \cite{sahlholm2010}. BASt's study for the German government measured constant-speed pitch ranges of 0.9--1.7\deg, cited braking and acceleration peaks of $+1.49\deg$ and $-1.81\deg$, found that loading a VW Polo with 250\,kg raised oncoming exposure from 3.6 to 5.3\,lx$\cdot$s and lowered the mean de Boer rating from 5.9 to 3.3, observed a mean workshop aim error of $-1.25\%$, and concluded that only mandatory dynamic levelling reliably prevents this glare \cite{kosmas2019}. No open source we found reports estimation accuracy in degrees for accelerometer-only levellers.
+Table~\ref{tab:levelling} summarises sensing approaches. Classical systems use inductive axle-height sensors: semi-static systems (load only) adjust after a few seconds, dynamic systems within fractions of a second, and compact cars may omit the front sensor \cite{hellalevelling}. Koito patented accelerometer-only levelling from 2010 \cite{koito8838343,koitoEP2402212,koito9969321,koito10676016}; its patents also describe fitting a line to longitudinal versus vertical acceleration while driving, which recovers absolute attitude, and later ones reset buffers on door events. That these additions exist suggests that stop-only updating was found insufficient. GM's observer separates body pitch from grade using pitch rate \cite{gm9623877}. Lottner \emph{et al.}\ (Ford, ISAL~2025) estimate pitch from the ADAS camera's average focus of expansion, capture tyre effects that axle sensors miss, and report that the 09 series of amendments to R48 removes the manual-levelling exception for new types from September 2027 and for new registrations from September 2030 \cite{lottner2025}. The vehicle-dynamics literature estimates road grade with orientation filters on low-cost IMUs validated against airborne LiDAR \cite{jauch2018} and with EKF fusion of longitudinal models and GPS \cite{sahlholm2010}. BASt's study for the German government measured constant-speed pitch ranges of 0.9--1.7\deg, cited braking and acceleration peaks of $+1.49\deg$ and $-1.81\deg$, found that loading a VW Polo with 250\,kg raised oncoming exposure from 3.6 to 5.3\,lx$\cdot$s and lowered the mean de Boer rating from 5.9 to 3.3, observed a mean workshop aim error of $-1.25\%$, and concluded that only mandatory dynamic levelling reliably prevents this glare \cite{kosmas2019}. We found no public source that reports accuracy in degrees for accelerometer-only levellers.
 
 \begin{table}[!t]
 \caption{Levelling Approaches in the Literature}
@@ -80,10 +82,10 @@ Approach & Mechanism & Notes \\
 Manual thumbwheel & Driver selects detent & Often misused \cite{hellalevelling}; EU phase-out \cite{lottner2025}\\
 Axle-height, semi-static & Inductive sensor(s), heavy filtering & Load only; seconds \cite{hellalevelling}\\
 Axle-height, dynamic & Same, fast actuators & Follows braking pitch \cite{hellalevelling}\\
-Accelerometer, stop-referenced & Moving: hold; stopped: $\theta_v=\theta-\theta_{r}$ & Koito prior art \cite{koito8838343,koitoEP2402212}\\
-Accelerometer, in-motion fit & Slope of $a_x$ vs.\ $a_z$ & \cite{koito9969321,koito10676016}\\
+Accelerometer, stop-referenced & Hold while moving; update while stopped & Koito prior art \cite{koito8838343,koitoEP2402212}\\
+Accelerometer, in-motion fit & Slope of $a_x$ vs.\ $a_z$ & \cite{koito8838343,koito9969321,koito10676016}\\
 IMU observer & Pitch rate + kinematics & GM \cite{gm9623877}\\
-Camera FOE & Optical-flow horizon & Ford, driving only \cite{lottner2025}\\
+Camera FOE & Optical-flow horizon & Driving only \cite{lottner2025}\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -91,7 +93,8 @@ Camera FOE & Optical-flow horizon & Ford, driving only \cite{lottner2025}\\
 \subsection{Adaptive driving beam and pitch}
 NHTSA's 2015 track study of four European-designed ADB systems found adaptation within 1\,s for three of four vehicles but frequent glare exceedances in curve and intersection scenarios and excessive glare toward a preceding motorcycle \cite{mazzae2015}. LRC measured about 1.1\,s latency against the 2.5\,s SAE~J3069 allowance and found ADB discomfort ratings statistically indistinguishable from low beam \cite{lrc2016tla}. The 2022 FMVSS~108 ADB rule replaced a proposed roughness criterion with an explicit pitch adjustment after repeatability tests showed pavement waviness strongly affected glare, and it discards readings when pitch exceeds the scenario mean by more than 0.3\deg{} \cite{nhtsa2022adb}.
 
-\section{Quantitative Irritation Model}\label{sec:model}
+%=====================================================================
+\section{Photometry-Based Glare Model}\label{sec:model}
 \subsection{Core relation}
 The Schmidt-Clausen--Bindels prediction of de Boer rating $W$ for $n$ sources is \cite{schmidtclausen1974,fhwa04138}
 \begin{equation}
@@ -103,25 +106,10 @@ with $E_i$ the eye illuminance (lx), $L_A$ the adaptation luminance (cd/m$^2$) a
 W_\mathrm{lab}\approx 3.8-2\log_{10}E_\mathrm{eye}.
 \label{eq:anchor}
 \end{equation}
-On the road, ratings are one to two scale intervals more lenient than the formula; the FHWA Enhanced Night Visibility study fitted $D=1.04\,W_\mathrm{last}+1.41$ \cite{fhwa04138}. We therefore use $D_\mathrm{field}\approx\min(9,W_\mathrm{lab}+1.4)$ for brief dynamic encounters and $W_\mathrm{lab}$ as a conservative bound. Each tenfold increase in $E_\mathrm{eye}$ thus costs two de Boer points.
-
-\subsection{Aim error as an illuminance multiplier}
-For a typical halogen low beam of 5\,000\,cd toward the eye point, $+0.5\deg$ of upward misaim corresponds to 11\,000\,cd and $+1\deg$ to 54\,000\,cd \cite{bullough2025dvn}. A quadratic in $\log_{10}$ through these points (our fit, valid for $0\le\Delta\theta\le1\deg$) is
-\begin{equation}
-\log_{10}M_\mathrm{aim}(\Delta\theta)=0.327\,\Delta\theta+0.714\,\Delta\theta^{2},
-\label{eq:maim}
-\end{equation}
-giving $M_\mathrm{aim}=1.34$, 1.45, 2.2, 4.4 and 11 at 0.25, 0.30, 0.50, 0.75 and 1.0\deg. Mounting height acts like an equivalent upward aim $\arctan(\Delta h/d)$, and spectrum like a multiplier $M_\mathrm{spec}\approx1.25$--$1.5$ for $\sim$6\,000\,K sources relative to halogen (our estimate from \cite{nhtsa809672}). The full pipeline is
-\begin{align}
-E_\mathrm{eff}&=\frac{I(\theta_\mathrm{eye})}{d^{2}}\,M_\mathrm{aim}(\Delta\theta_\Sigma)\,M_\mathrm{spec},\nonumber\\
-\Delta\theta_\Sigma&=\Delta\theta_\mathrm{pitch}+\Delta\theta_\mathrm{misaim}+\arctan(\Delta h/d),\nonumber\\
-\Delta W&=-2\log_{10}\bigl(M_\mathrm{aim}M_\mathrm{spec}\bigr).
-\label{eq:pipeline}
-\end{align}
-One degree of upward pitch costs $\Delta W\approx-2.1$, while a cool-white spectrum costs $-0.2$ to $-0.35$: aim dominates. Table~\ref{tab:lux} anchors the scale against cited behavioural thresholds; the 2022 U.S.\ ADB limits for opposing traffic (3.1, 1.8, 0.6 and 0.3\,lx at 15--30, 30--60, 60--120 and 120--220\,m) fall within it \cite{nhtsa2022adb}. Age is applied only to the disability (veiling-luminance) term, because evidence for age effects on discomfort ratings is mixed \cite{cie2002glare}.
+The constant depends on both choices. At 1\,lx and $\theta=300'$, $W$ falls from 3.8 to 3.1 for $L_A=0.1$ and to 2.7 for $L_A=0.02$\,cd/m$^2$, so ratings on unlit roads are about one point worse; at $\theta=120'$ (a 3.5\,m lateral offset at 100\,m) and $L_A=1$\,cd/m$^2$ it is 3.4. The \emph{change} in rating with aim, which we use below, does not depend on either. On the road, ratings were more lenient than the formula: the FHWA Enhanced Night Visibility study fitted $D=1.04\,W_\mathrm{last}+1.41$ \cite{fhwa04138}. We use $D_\mathrm{field}\approx\min(9,W_\mathrm{lab}+1.4)$ for brief dynamic encounters and $W_\mathrm{lab}$ as a conservative bound. Table~\ref{tab:lux} anchors the scale; the 2022 U.S.\ ADB limits for opposing traffic (3.1, 1.8, 0.6 and 0.3\,lx at 15--30, 30--60, 60--120 and 120--220\,m) fall within it \cite{nhtsa2022adb}.
 
 \begin{table}[!t]
-\caption{Eye Illuminance Mapped to Predicted Discomfort}
+\caption{Eye Illuminance Mapped to Predicted Discomfort ($L_A=1$\,cd/m$^2$, $\theta=300'$)}
 \label{tab:lux}
 \centering\footnotesize
 \begin{tabular}{@{}cccl@{}}
@@ -138,13 +126,58 @@ $E_\mathrm{eye}$ (lx) & $W_\mathrm{lab}$ & $D_\mathrm{field}$ & Anchor \\
 \end{tabular}
 \end{table}
 
+\subsection{Aim error as an illuminance multiplier}
+Let $\beta$ be the elevation of the oncoming eye above the beam axis. For lamp and eye heights that differ by $\Delta h$, a distance $d$ and a nominal aim $\theta_\mathrm{aim}$ (negative = down), $\beta_0=\arctan(\Delta h/d)-\theta_\mathrm{aim}$. An upward aim error $\Delta\theta$ lowers the eye in the beam pattern to $\beta_0-\Delta\theta$, so
+\begin{align}
+M_\mathrm{aim}(\Delta\theta;d,\Delta h,\theta_\mathrm{aim})&=\frac{I(\beta_0-\Delta\theta)}{I(\beta_0)},\nonumber\\
+\Delta W&=-2\log_{10}\bigl(M_\mathrm{aim}M_\mathrm{spec}\bigr),
+\label{eq:maim}
+\end{align}
+where $M_\mathrm{spec}\approx1.25$--$1.5$ is the photopic-equivalent multiplier of a $\sim$6\,000\,K source relative to halogen (our estimate from \cite{nhtsa809672}). $M_\mathrm{aim}$ is a function of distance, mounting height and beam pattern, not of $\Delta\theta$ alone.
+
+We took $I(\beta)$ from NHTSA compliance-test reports, which list measured intensities at FMVSS~108 test points for production lamps \cite{nhtsactr}. The sample is 66 lamps from ten vehicle models (model years 2007--2018): seven halogen, two LED and one HID. We used the points on the oncoming driver's side of the beam: 2.0\deg U--4\deg L, the maxima from 1.5\deg L leftward at 1.0\deg U and 0.5\deg U, H--4\deg L, and 0.86\deg D--3.5\deg L. We took the median over samples of each model and interpolated $\log_{10}I$ linearly in $\beta$ (Fig.~\ref{fig:beam}). Four limits apply. The sample is not weighted by sales. The points lie 3.5--4\deg{} left, which matches a 3.5\,m lateral offset at 50--57\,m; at 100\,m the eye is nearer 2\deg L. The cutoff lies somewhere between H and 0.86\deg D, so intermediate values there are interpolated across a step. Below 0.86\deg D we hold the last value, which makes larger errors lower bounds on the increase.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_beam.pdf}
+\caption{Measured low-beam intensity on the oncoming side of the beam, median per vehicle model (data: \cite{nhtsactr}). Dotted lines: elevation of an eye 0.48\,m above the lamp for a beam aimed at 0\deg. An upward pitch moves the eye to the left.}
+\label{fig:beam}
+\end{figure}
+
+\begin{table*}[!t]
+\caption{Change in de Boer Rating $\Delta W$ for an Upward Aim Error ($\Delta h=0.48$\,m): Median [Worst, Best] Over Vehicle Models}
+\label{tab:dw}
+\centering\footnotesize\setlength{\tabcolsep}{8pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & 0.25\deg & 0.5\deg & 1.0\deg & 1.4\deg\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{50\,m, aimed at 0\deg{} ($\beta_0=0.55\deg$)}}\\
+Halogen (7) & $-$0.1 [$-$0.4, 0.0] & $-$0.3 [$-$0.9, 0.0] & $-$1.4 [$-$1.7, $-$1.3] & $-$2.4 [$-$3.0, $-$1.8]\\
+LED (2) & $-$0.3 [$-$0.5, 0.0] & $-$0.6 [$-$1.1, 0.0] & $-$1.5 [$-$1.9, $-$1.1] & $-$2.3 [$-$2.6, $-$2.1]\\
+HID (1) & $-$0.3 & $-$0.5 & $-$1.8 & $-$2.8\\
+\multicolumn{5}{@{}l}{\emph{100\,m, aimed at 0\deg{} ($\beta_0=0.28\deg$)}}\\
+Halogen & $-$0.2 [$-$0.4, 0.0] & $-$0.7 [$-$0.9, $-$0.6] & $-$1.9 [$-$2.5, $-$1.3] & $-$2.3$^\dagger$\\
+LED & $-$0.3 [$-$0.6, 0.0] & $-$0.8 [$-$1.0, $-$0.6] & $-$1.8 [$-$1.8, $-$1.8] & $-$2.1$^\dagger$\\
+HID & $-$0.3 & $-$0.9 & $-$2.2 & $-$2.6$^\dagger$\\
+\multicolumn{5}{@{}l}{\emph{50\,m, aimed at $-1.25\%$ ($\beta_0=1.27\deg$)}}\\
+Halogen & 0.0 [$-$0.2, 0.1] & $-$0.1 [$-$0.5, 0.1] & $-$0.3 [$-$1.3, 0.0] & $-$0.7 [$-$1.9, $-$0.5]\\
+LED & $-$0.1 [$-$0.1, $-$0.1] & $-$0.3 [$-$0.4, $-$0.2] & $-$0.8 [$-$1.4, $-$0.3] & $-$1.4 [$-$2.2, $-$0.6]\\
+HID & $-$0.1 & $-$0.2 & $-$0.7 & $-$1.3\\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{\scriptsize $^\dagger$Beyond the lowest measured point; lower bound on the loss.}
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:dw} shows three things. First, the penalty is small while the eye stays above the cutoff and grows steeply once it crosses, so no single ``points per degree'' slope describes it. Second, models differ: at $+0.5\deg$ and 50\,m, the loss ranges from nearly zero to 1.1 points. Third, nominal aim matters. A beam aimed at $-1.25\%$, as UNECE practice requires, has a margin that absorbs much of a 1\deg{} error, while a beam aimed at the horizontal, as U.S.\ visually aimed lamps are tested, does not. A cool-white spectrum costs about $-0.2$ to $-0.35$. That is comparable to an aim error of 0.25--0.5\deg{} and much smaller than the loss at 1\deg. We make no claim about the cost-effectiveness of levelling relative to aim inspection, intensity limits or mounting height.
+
 \subsection{Worked example}
-A well-aimed European low beam with B50L $=350$\,cd at 50\,m gives 0.14\,lx and $W_\mathrm{lab}=5.5$. A typical U.S.\ halogen at 5\,000\,cd gives 2.0\,lx and $W_\mathrm{lab}=3.2$, close to the 1.7\,lx mean measured at real intersections \cite{nhtsa811043}. With a loaded trunk adding $+0.5\deg$, $E=4.4$\,lx and $W_\mathrm{lab}=2.5$; at $+1\deg$, 21.6\,lx and $W_\mathrm{lab}=1.1$ (``unbearable''). A levelling target of $\pm0.25\deg$ therefore limits the aim-driven penalty to about a quarter of a de Boer point.
+For a lamp pair aimed at 0\deg{} and an eye at 50\,m, the median halogen model gives 0.27\,lx and $W_\mathrm{lab}=4.9$. An error of $+0.5\deg$ gives 0.35\,lx (4.7), $+1\deg$ gives 1.4\,lx (3.5) and $+1.4\deg$, close to the 1.5\deg{} load pitch reported in \cite{lottner2025}, gives 5.7\,lx (2.3). The LED median starts at 0.40\,lx (4.6) and reaches 1.0, 2.9 and 6.5\,lx (3.8, 2.9 and 2.2). A levelling error of $\pm0.25\deg$ limits the median loss to 0.1--0.3 points at 50--100\,m, and to 0.6 points for the worst model sampled. We adopt it as the design target.
 
 %=====================================================================
 \section{System Design}\label{sec:design}
 \subsection{Design criteria}
-Table~\ref{tab:dc} condenses the design criteria. The levelling-specific requirement (DC-2) is to hold the cutoff within $\pm0.25\deg$ ($\approx\pm0.45\%$) of nominal across UNECE R48 load states and to settle within a few seconds after a load change. On failure, R48 requires that the dipped beam not end less dipped than before \cite{unr48}.
+Table~\ref{tab:dc} condenses the design criteria. The levelling target is to hold the cutoff within $\pm0.25\deg$ ($\approx\pm0.45\%$) of nominal across load states and to settle within a few seconds after a load change. On failure, R48 requires that the dipped beam not end less dipped than before \cite{unr48}. Section~\ref{sec:sim} shows that the design described here does not reach this target in all conditions.
 
 \begin{table}[!t]
 \caption{Condensed Design Criteria (Author Targets)}
@@ -155,24 +188,24 @@ Table~\ref{tab:dc} condenses the design criteria. The levelling-specific require
 Criterion & Basis & Target\\
 \midrule
 Static aim & R48: initial $-1.0$ to $-1.5\%$; in-use $-0.5$ to $-2.5\%$ ($h<0.8$\,m) \cite{unr48} & $-1.25\%\pm0.15\%$ driver only\\
-Dynamic hold & Load pitch $\approx2.6\%$ \cite{lottner2025} & $\pm0.25\deg$ all load states\\
+Load hold & Load pitch $\approx2.6\%$ \cite{lottner2025}; Table~\ref{tab:dw} & $\pm0.25\deg$ all load states\\
 Eye illuminance & ADB caps \cite{nhtsa2022adb} & $\le1$\,lx peak at 30--60\,m loaded\\
-Usability & IIHS ratings vs.\ crashes \cite{brumbelow2022} & No loss of IIHS rating; downward error $\le0.25\deg$\\
+Visibility & IIHS ratings vs.\ crashes \cite{brumbelow2022} & No loss of IIHS rating; downward error $\le0.25\deg$\\
 Fail-safe & R48 \cite{unr48} & Drive to max.\ dip, tell-tale\\
-Cost & AIS2IH US\$2.35--4.10 \cite{digikeyais2ih} & US\$15--30 per vehicle (est.)\\
+Cost & Table~\ref{tab:bom} & US\$8--13 without actuators (est.)\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Architecture}
-Fig.~\ref{fig:block} shows the architecture. A three-axis AEC-Q100 accelerometer (ST AIS2IH \cite{ais2ih}) is co-located with an automotive microcontroller and a LIN transceiver in a module rigidly mounted to the body near the headlamps. The module reads vehicle speed, wheel-pulse counts and door/tailgate status from the vehicle network, and drives the two headlamp levelling actuators. For a retrofit, the same module needs only power, a speed or wheel-tick source and actuators; vehicles without electric actuators require replacement lamps that include them, which limits retrofit to vehicles or lamps with adjuster motors.
+Fig.~\ref{fig:block} shows the architecture. A three-axis AEC-Q100 accelerometer (ST AIS2IH \cite{ais2ih}) is co-located with an automotive microcontroller and a LIN transceiver in a module rigidly mounted to the body near the headlamps. The module reads vehicle speed, wheel-pulse counts and door/tailgate status from the vehicle network and drives the two headlamp levelling actuators. A retrofit also needs a speed and wheel-tick source, door signals and lamps with adjuster motors, which limits it to vehicles that have them or can accept replacement lamps that do.
 
 \begin{figure}[!t]
 \centering
 \begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm,
   box/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2pt}]
 \node[box] (acc) {3-axis MEMS\\accelerometer\\+ temp.};
-\node[box, right=of acc] (mcu) {MCU: settling,\\gating, temp.\ comp.,\\plausibility};
+\node[box, right=of acc] (mcu) {MCU: settling,\\gating, temp.\ comp.,\\plausibility, NVM};
 \node[box, right=of mcu] (act) {2 levelling\\actuators\\(LIN/PWM)};
 \node[box, below=of mcu] (can) {Vehicle bus: speed,\\wheel ticks, doors};
 \node[box, below=of act] (tt) {Fault tell-tale;\\OBD aim offset};
@@ -181,12 +214,12 @@ Fig.~\ref{fig:block} shows the architecture. A three-axis AEC-Q100 accelerometer
 \draw[-{Latex}] (can) -- (mcu);
 \draw[-{Latex}] (mcu.south east) -- (tt.north west);
 \end{tikzpicture}
-\caption{Low-cost levelling module. Sensing, estimation and actuation share one housing; only the accelerometer is new relative to a manual-levelling vehicle with electric actuators.}
+\caption{Low-cost levelling module. Sensing and estimation share one housing; the actuators are those of a vehicle with electric levelling.}
 \label{fig:block}
 \end{figure}
 
 \subsection{Gated stop-referenced estimator}
-The accelerometer measures body pitch plus road grade. The stop-referenced principle \cite{koito8838343} holds the correction while moving and attributes any tilt change during a standstill to load. Our implementation (Algorithm~\ref{alg:sr}) makes the failure modes explicit. (a) \emph{Settling}: the reference is the mean over a 1\,s window starting 2.5\,s after the speed signal reads zero, so braking-pitch rebound (body pitch modes 0.8--1.4\,Hz, $\zeta\approx0.2$--0.25 in our models) has decayed; the final value is the mean of the last 1\,s window before departure whose standard deviation is below 0.1\deg. (b) \emph{Motion gating}: wheel-speed sensors read zero below about 2\,km/h, so creeping onto a driveway ramp would otherwise be mistaken for load; wheel-tick odometry (4\,cm resolution assumed) splits a standstill into motionless sub-intervals and re-references after any movement. (c) \emph{Plausibility}: updates larger than the vehicle's full-load pitch plus margin are rejected, following the plausibility logic of EP~2402212 \cite{koitoEP2402212}. (d) \emph{Temperature compensation}: the drift term is removed using a per-unit coefficient and a temperature reading; we assume 25\% residual. (e) \emph{End-of-line sensitivity calibration} (optional): a two-position tilt calibration reduces the $\pm10\%$ sensitivity tolerance to $\pm1\%$. (f) \emph{Fail-safe}: on a fault the actuator drives to maximum dip.
+The accelerometer measures body pitch plus road grade. The stop-referenced principle \cite{koito8838343} holds the correction while moving and attributes any tilt change during a standstill to load. Algorithm~\ref{alg:sr} is our implementation. (a) \emph{Settling}: the reference is the mean over a 1\,s window starting 2.5\,s after the speed signal reads zero, so that braking-pitch rebound (body modes 1.1--1.4\,Hz, $\zeta\approx0.26$--0.36 in our models) has decayed. The final value is the mean of the last 1\,s window before departure whose standard deviation is below 0.1\deg. (b) \emph{Motion gating}: wheel-speed sensors read zero below about 2\,km/h, so creeping onto a driveway ramp would be mistaken for load. Wheel-tick odometry (4\,cm resolution assumed) splits a standstill into motionless sub-intervals and re-references after any movement. (c) \emph{Plausibility}: updates larger than 1.2 times the vehicle's full-load pitch are rejected, following the logic of EP~2\,402\,212 \cite{koitoEP2402212}. (d) \emph{Temperature compensation}: the drift term is removed using a per-unit coefficient and a temperature reading; we assume a 25\% residual. (e) \emph{End-of-line (EOL) sensitivity calibration} (optional): a two-position tilt reduces the $\pm10\%$ sensitivity tolerance to $\pm1\%$. (f) \emph{Door logic} (optional): if a door or tailgate opens before the body has settled, the reference is taken in the 1\,s after it opens, before the load changes; changes smaller than 0.15\deg{} without a door event are ignored. (g) \emph{Key-off}: the reference and its temperature are stored in non-volatile memory, as in \cite{koitoEP2402212,koito10676016}, and the parked period is treated as one standstill. (h) \emph{Fail-safe}: on a fault the actuator drives to maximum dip. This protects oncoming drivers but shortens the driver's own seeing distance severely, so it needs a tell-tale and prompt repair.
 
 \begin{algorithm}[!t]
 \caption{Gated stop-referenced levelling update}
@@ -194,15 +227,20 @@ The accelerometer measures body pitch plus road grade. The stop-referenced princ
 \footnotesize
 \begin{algorithmic}[1]
 \State $c\gets0$ \Comment{lamp correction, calibrated at driver-only load}
-\For{each standstill interval (speed signal $=0$)}
+\For{each standstill (speed signal $=0$; may span key-off)}
   \State split into sub-intervals with no wheel ticks \Comment{motion gate}
   \For{each sub-interval $[t_0,t_1]$ longer than 3.5\,s}
     \State $\tilde\theta(t)\gets\mathrm{atan2}(f_x,f_z)-\hat\kappa\,(T(t)-T_0)$ \Comment{temp.\ comp.}
-    \State $\bar\theta_\mathrm{ref}\gets\mathrm{mean}\,\tilde\theta$ on $[t_0+2.5,\,t_0+3.5]$\,s
+    \State $W_r\gets[t_0+2.5,\,t_0+3.5]$\,s
+    \If{door opens at $t_d<t_0+3.5$\,s} \Comment{door logic}
+      \State $W_r\gets[t_d,\,t_d+1]$\,s
+    \EndIf
+    \State $\bar\theta_\mathrm{ref}\gets\mathrm{mean}\,\tilde\theta$ on $W_r$
     \State $\bar\theta_\mathrm{end}\gets$ mean of last 1\,s window with $\sigma<0.1\deg$
     \State $\Delta\gets\bar\theta_\mathrm{end}-\bar\theta_\mathrm{ref}$
+    \If{no door event and $|\Delta|<0.15\deg$} \textbf{skip} \EndIf
     \If{$|\Delta|\le\Delta_\mathrm{max}$} \Comment{plausibility}
-      \State $c\gets\mathrm{quantise}(c-\Delta,\;0.05\deg)$
+      \State $c\gets c-\Delta$; command $\mathrm{quantise}(c,\,0.05\deg)$
     \EndIf
   \EndFor
 \EndFor
@@ -210,8 +248,33 @@ The accelerometer measures body pitch plus road grade. The stop-referenced princ
 \end{algorithmic}
 \end{algorithm}
 
+Table~\ref{tab:patents} compares these features with the cited patents. Settling, plausibility, door signals, key-off storage and in-motion correction are all disclosed. We did not find wheel-pulse gating, creep, temperature compensation or sensitivity calibration in the texts of the five patents. That was a keyword search of five documents, not a freedom-to-operate or novelty search, which remains to be done.
+
+\begin{table}[!t]
+\caption{Feature Comparison With Cited Patents (Full-Text Keyword Check; Not a Legal Search)}
+\label{tab:patents}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{2.5cm}ccccc@{}}
+\toprule
+Feature & RE49,609 & EP'212 & US'321 & US'016 & This\\
+ & \cite{koito8838343} & \cite{koitoEP2402212} & \cite{koito9969321} & \cite{koito10676016} & work\\
+\midrule
+Stop-referenced update & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+Settling delay/stability & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$\\
+Plausibility/range check & -- & $\bullet$ & n.c. & n.c. & $\bullet$\\
+Door signal & -- & -- & -- & $\bullet$ & $\bullet$\\
+Reference kept at key-off & n.c. & $\bullet$ & n.c. & $\bullet$ & $\bullet$\\
+In-motion correction & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & --\\
+Wheel-tick motion gate & -- & -- & -- & -- & $\bullet$\\
+Temperature compensation & -- & -- & -- & -- & $\bullet$\\
+Sensitivity calibration & -- & -- & -- & -- & $\bullet$\\
+\bottomrule
+\multicolumn{6}{@{}p{\columnwidth}@{}}{\scriptsize $\bullet$ disclosed; -- no matching term found; n.c.\ = related terms occur, not classified. GM US~9,623,877 uses a pitch-rate observer instead of stop referencing \cite{gm9623877}; none of the three gating and calibration terms occur in it.}
+\end{tabular}
+\end{table}
+
 \subsection{Cost}
-Table~\ref{tab:bom} gives a bill of materials. Only the accelerometer price is a cited distributor price; the remainder are our estimates at 100k units/year, and no published OEM cost for automatic levelling was found.
+Table~\ref{tab:bom} gives a bill of materials. Only the accelerometer price is a cited distributor price; the rest are our estimates at 100k units/year. These are volume prices for factory fitting. They do not describe a one-off retrofit, where two retail levelling motors alone cost about US\$142 \cite{dorman926202}. We found no published OEM cost for automatic levelling.
 
 \begin{table}[!t]
 \caption{Bill of Materials (100k/yr; Author Estimates Except Where Cited)}
@@ -225,24 +288,24 @@ AIS2IH accelerometer (\$4.10 qty 1; \$2.35 reel \cite{digikeyais2ih}) & 2.0--2.4
 Automotive MCU with LIN & 1.5--2.5\\
 Transceiver, regulator, protection, PCB & 1.5--2.5\\
 Housing, connector, harness branch & 1.5--3\\
-Two stepper actuators & 8--16\\
 EOL calibration, software amortisation & 1--3\\
 \midrule
-Vehicle with no levelling & $\approx$15--30\\
-Increment where actuators exist & $\approx$6--12\\
+Increment where actuators exist & 7.5--13.4\\
+Two stepper actuators (pair, volume) & 8--16\\
+Vehicle with no levelling & 15.5--29.4\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 %=====================================================================
-\section{Simulation Validation}\label{sec:sim}
-\emph{All results in this section are simulation outputs under the assumptions stated here; they are not measurements.} The open Python code (\texttt{sim/levelling\_sim.py}) runs in under two minutes.
+\section{Simulation Study}\label{sec:sim}
+\emph{All results in this section are simulation outputs under the assumptions stated here. They are not measurements, and the model has not been validated against a vehicle.} The Python code (\texttt{sim/levelling\_sim.py}) runs in about 4--5 minutes on eight cores.
 
 \subsection{Vehicle model}
-A linear 4-DOF half-car (body heave $z_s$, pitch $\theta$ positive nose-up, front and rear unsprung masses) obeys $\mathbf{M}\ddot{\mathbf q}+\mathbf C\dot{\mathbf q}+\mathbf K\mathbf q=\mathbf B\,[z_{r1},z_{r2},F_z,M_y]^\top$, with road inputs at each axle, added-load force $F_z$ and pitch moment $M_y$. Longitudinal acceleration $a_x$ adds $M_y=(1-\alpha)\,m\,a_x h_\mathrm{cg}$ with anti-pitch fraction $\alpha=0.5$ and $h_\mathrm{cg}=0.55$\,m (assumed). Two parameter sets are used (Table~\ref{tab:params}): the MathWorks Automotive Suspension defaults \cite{mathworkssusp}, and a ``mid-size'' set (our assumption) chosen so that a 250\,kg trunk load produces about 1.9\deg, comparable with the $\approx$1.5\deg{} loading pitch reported by Lottner \emph{et al.}\ \cite{lottner2025}. Unsprung mass (40\,kg/axle) and tyre stiffness (200\,kN/m) follow \cite{arxiv260505235}. The MathWorks set is soft: its predicted 0.75\,$g$ braking pitch of 2.9\deg{} lies near the upper end of the 2--3\deg{} we infer from measured bumper travel \cite{aafs2008}, and its 5.9\deg{} trunk-load pitch is unrealistically large, so we treat it as a stress case.
+A linear 4-DOF half-car (body heave $z_s$, pitch $\theta$ positive nose-up, front and rear unsprung masses) obeys $\mathbf{M}\ddot{\mathbf q}+\mathbf C\dot{\mathbf q}+\mathbf K\mathbf q=\mathbf B\,[z_{r1},z_{r2},F_z,M_y]^\top$, with road inputs at each axle, added-load force $F_z$ and pitch moment $M_y$. Longitudinal acceleration $a_x$ and grade $\gamma$ add $M_y=(1-\alpha)\,m\,(a_x+g\sin\gamma)\,h_\mathrm{cg}$, with anti-pitch fraction $\alpha=0.5$ and $h_\mathrm{cg}=0.55$\,m (assumed). Table~\ref{tab:params} lists two parameter sets, with all values per axle. The MathWorks Automotive Suspension example \cite{mathworkssusp} states per-wheel stiffness and damping and doubles them in its force equations, so we double them too. The ``mid-size'' set is our assumption; its 250\,kg trunk load produces 1.7\deg, comparable with the $\approx$1.5\deg{} extreme load pitch reported by Lottner \emph{et al.}\ \cite{lottner2025}. Unsprung mass (40\,kg) and tyre stiffness (200\,kN/m) are per-wheel quarter-car values from \cite{arxiv260505235}, also doubled. At 0.75\,$g$ the mid-size set dives by 0.95\deg, close to the 1\deg{} that Lottner \emph{et al.}\ give for hard braking. Both sets fall below the 2--3\deg{} we infer from bumper travel measured on seven vehicles at 0.69--0.86\,$g$ \cite{aafs2008}, so dynamic pitch may be underestimated for softer cars.
 
 \begin{table}[!t]
-\caption{Simulation Parameters and Derived Properties}
+\caption{Simulation Parameters (Per Axle) and Derived Properties}
 \label{tab:params}
 \centering\footnotesize
 \begin{tabular}{@{}lcc@{}}
@@ -251,119 +314,195 @@ A linear 4-DOF half-car (body heave $z_s$, pitch $\theta$ positive nose-up, fron
 \midrule
 $m$ (kg), $I_{yy}$ (kg\,m$^2$) & 1200, 2100 & 1500, 2600\\
 $L_f$, $L_r$ (m) & 0.90, 1.20 & 1.15, 1.55\\
-$k_f$, $k_r$ (kN/m) & 28, 21 & 60, 55\\
-$c_f$, $c_r$ (kN\,s/m) & 2.5, 2.0 & 4.5, 4.2\\
-Body modes (Hz, $\zeta$) & 0.76/0.20, 0.97/0.25 & 1.21/0.21, 1.37/0.25\\
-Pitch: 250\,kg trunk & 5.90\deg & 1.90\deg\\
-Pitch: 50\,kg snow on lid & 1.06\deg & 0.35\deg\\
-Pitch: 2 rear passengers & 1.22\deg & 0.46\deg\\
-Pitch: 0.75\,$g$ braking & $-2.94\deg$ & $-1.07\deg$\\
+$k_f$, $k_r$ (kN/m) & 56, 42 & 60, 55\\
+$c_f$, $c_r$ (kN\,s/m) & 5.0, 4.0 & 4.5, 4.2\\
+Tyre (kN/m), unsprung (kg) & 400, 80 & 400, 80\\
+Body modes (Hz, $\zeta$) & 1.09/0.28, 1.40/0.36 & 1.27/0.26, 1.43/0.30\\
+Pitch: 250\,kg trunk & 2.95\deg & 1.69\deg\\
+Pitch: 50\,kg snow on lid & 0.53\deg & 0.31\deg\\
+Pitch: 2 rear passengers & 0.61\deg & 0.41\deg\\
+Pitch: 0.75\,$g$ braking & $-1.47\deg$ & $-0.95\deg$\\
+Pitch: 7\% grade & 0.14\deg & 0.09\deg\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Calgary-style route and disturbances}
-Calgary serves as the reference case because its varied road types (high-speed freeways, arterials and collectors, steep residential streets, tight vertical curves along the Bow and Elbow river valleys, rough and pothole-prone pavement) let one route exercise every disturbance the levelling logic must handle. The 12\,km route (Fig.~\ref{fig:route}) follows City of Calgary subdivision guidelines: grades up to 7--8\% on arterials and collectors, 12\% on a residential street, 4\% at intersection approaches, and minimum $K$ of 7 (crest) and 6 (sag) at 50\,km/h and 15/10 at 60\,km/h \cite{calgarydgss}; the 70\,km/h segment uses Alberta's minimum crest $K=17$ and headlight-control sag $K=23$ \cite{albertahgdg}. Sixteen stops include a stop on a 7\% grade and a 15-minute engine-off parking stop on an 8\% street during which the car creeps 6\,m at 0.3\,m/s onto a driveway with a 6\% grade break, below the 2\,km/h wheel-speed cutoff. Roughness is ISO~8608 class B (normal pavement, $G_d(n_0)=64\times10^{-6}$\,m$^3$) or class C ($256\times10^{-6}$\,m$^3$), waviness 2 \cite{arxiv260505235}, high-passed at 20\,m wavelength; Calgary rates 27\% of its network as poor \cite{calgarypqi} and filled a record of about 33\,000 potholes in 2023 \cite{cbcpotholes2024}. Six parabolic speed humps (3.7\,m, 75\,mm; geometry assumed because Calgary does not publish it \cite{calgaryhumps}) and, on class C, nine 50\,mm potholes are added. Loads: during the parking stop, 250\,kg enters the trunk and 50\,kg of snow accumulates on the trunk lid; two rear passengers (150\,kg) board later; the snow slides off \emph{while moving}; the trunk is unloaded and passengers leave at later stops. The accelerometer model follows the AIS2IH datasheet \cite{ais2ih}: zero-$g$ offset $\pm20$\,m$g$, offset drift $\pm0.2$\,m$g$/\textdegree C, sensitivity $\pm10\%$, cross-axis $\pm0.4\%$, noise 90\,$\mu g/\sqrt{\mathrm{Hz}}$ at 100\,Hz. Sensor temperature starts at $-30\,^\circ$C, warms toward $+30\,^\circ$C ($\tau=600$\,s) while running and cools toward $-30\,^\circ$C ($\tau=1\,200$\,s) when parked (assumed). Monte Carlo runs use 300 sensor units for the mid-size car and 150 for the MathWorks car.
+The scripted 12\,km route (Fig.~\ref{fig:route}) follows City of Calgary subdivision guidelines: grades up to 7--8\% on arterials and collectors, 12\% on a residential street, 4\% at intersection approaches, and minimum $K$ of 7 (crest) and 6 (sag) at 50\,km/h and 15/10 at 60\,km/h \cite{calgarydgss}. The 70\,km/h segment uses Alberta's minimum crest $K=17$ and headlight-control sag $K=23$ \cite{albertahgdg}. Sixteen stops include one on a 7\% grade and a 15-minute engine-off parking stop on an 8\% street. During the parking stop the car creeps 6\,m at 0.3\,m/s onto a driveway ramp, below the 2\,km/h wheel-speed cutoff; it stops partway through the transition, so the grade under it rises from 8.4\% to 11.4\%.
+
+Roughness is ISO~8608 class B ($G_d(n_0)=64\times10^{-6}$\,m$^3$) or class C ($256\times10^{-6}$\,m$^3$), waviness 2, high-passed at 20\,m wavelength. Our source describes class B as normal pavement and class C as unpaved roads and damaged pavement \cite{arxiv260505235}. Calgary rates 27\% of its network as poor \cite{calgarypqi}, so class C over a whole route is a severe case, not a typical one; we report both. Six parabolic speed humps (3.7\,m, 75\,mm; geometry assumed because Calgary does not publish it \cite{calgaryhumps}) and, on class C, nine 50\,mm potholes are added.
+
+Loads are 250\,kg in the trunk and 50\,kg of snow on the trunk lid during parking, then two rear passengers (150\,kg). The snow slides off \emph{while moving}; the trunk is unloaded and the passengers leave at later stops.
+
+\emph{Standstill disturbances.} Suspension stiction, brake-hold release and occupant movement shift body attitude at standstill without a lasting load change. We represent them by an attitude offset drawn from $U(\pm0.1\deg)$ that is redrawn at each load event and, in half of the other stops, once at a random time, plus 0.02\deg{} RMS slow sway. These values are assumptions, and we vary them.
+
+\emph{Sensor.} The accelerometer model follows the AIS2IH datasheet \cite{ais2ih}: zero-$g$ offset $\pm20$\,m$g$, offset drift $\pm0.2$\,m$g$/\textdegree C, sensitivity $\pm10\%$, cross-axis $\pm0.4\%$, and noise 90\,$\mu g/\sqrt{\mathrm{Hz}}$ at 100\,Hz. Offset, drift and cross-axis are \emph{typical} values, which the datasheet does not guarantee; only the sensitivity tolerance is a limit. We sample them uniformly and test a wider Gaussian drift in Section~\ref{sec:thermal}. Sensor temperature starts at $-30\,^\circ$C, warms toward $+30\,^\circ$C ($\tau=600$\,s) while running and cools toward $-30\,^\circ$C ($\tau=1\,200$\,s) when parked (assumed).
+
+\emph{Randomised drives.} The scripted route has one schedule, so its percentiles partly reflect our script. We therefore also ran 60 drives with random roughness (class C), trunk load (50--250\,kg), passengers (75, 150 or 225\,kg), load start times (log-uniform, 0.5--60\,s after standstill or creep when parked, 0.5--40\,s at other stops), creep (present in half, 1--6\,m) and snow (present in half), each with ten sensor units.
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{fig_route.pdf}
-\caption{Simulated Calgary-style drive (simulation input): geometric grade, speed, sensor temperature and added load. The long standstill is a 15-minute engine-off parking stop on an 8\% street with a creep onto a driveway ramp.}
+\caption{Scripted Calgary-style drive (simulation input): geometric grade, speed, sensor temperature and added load. The long standstill is a 15-minute engine-off parking stop on an 8\% street with a creep onto a driveway ramp.}
 \label{fig:route}
 \end{figure*}
 
 \subsection{Strategies compared}
-(1) \emph{None}. (2) \emph{Manual, ideal use}: six detents from 0 to $-3\deg$, set correctly at each load change (non-use is equivalent to None). (3) \emph{Rear axle-height sensor}, semi-static ($\tau=3$\,s, 0.1\deg{} deadband, 0.3\,mm noise), calibrated on a rear-seat load. (4) \emph{SR naive}: single samples, reference 1\,s after the speed signal reads zero, final sample before physical departure, no compensation or gating. (5) \emph{SR gated} (Algorithm~\ref{alg:sr}); (6) the same with EOL sensitivity calibration; (7)--(9) ablations without temperature compensation, settling or motion gating. (10) \emph{Camera FOE}, an assumed model (unit bias $\sigma=0.1\deg$, noise 0.1\deg, updates only above 8\,m/s with $|a_x|<1$\,m/s$^2$, $\tau=10$\,s), since no accuracy is published \cite{lottner2025}. An \emph{oracle} that cancels quasi-static load pitch exactly isolates the uncorrectable dynamic component. All actuators quantise to 0.05\deg.
+(1) \emph{None}. (2) \emph{Manual, ideal use}: six detents from 0 to $-3\deg$, set correctly at each load change (non-use is equivalent to None). (3)--(5) \emph{Axle-height sensors}, semi-static ($\tau=3$\,s, 0.1\deg{} deadband, 0.3\,mm noise): a rear sensor calibrated on a rear-seat load, the same sensor calibrated on a trunk load, and front and rear sensors together. (6) \emph{SR naive}: single samples, reference 1\,s after the speed signal reads zero, final sample 0.5\,s before departure, no compensation or gating. (7) \emph{SR gated}: Algorithm~\ref{alg:sr} without options (e) and (f). (8) \emph{SR gated + EOL}. (9) \emph{SR gated + EOL + door}. (10)--(13) ablations of (8), each removing one feature: temperature compensation, settling, motion gate or plausibility. (14) \emph{Camera focus of expansion}: an invented model (unit bias $\sigma=0.1\deg$, noise 0.1\deg, updates only above 8\,m/s, $\tau=10$\,s), because no accuracy is published. It is illustrative only and supports no ranking. An \emph{oracle} that cancels quasi-static load pitch exactly isolates the uncorrectable dynamic component. All actuators quantise to 0.05\deg.
 
-We report the \emph{levelling error} $e=\phi_\mathrm{qs}+c$ (quasi-static load pitch plus correction, positive = beam high), which is what a semi-static system should null, and the \emph{total} error $\phi+c$, which adds braking, acceleration and roughness pitch. Statistics are pooled over driving time ($v>1$\,m/s) and units.
+We report the \emph{levelling error} $e=\phi_\mathrm{qs}+c$ (quasi-static load pitch plus correction, positive = beam high), which a semi-static system should null, and the \emph{total} error $\phi+c$, which adds braking, acceleration, grade and roughness pitch. Statistics are pooled over driving time ($v>1$\,m/s) and units (300 for the mid-size car, 150 for the MathWorks car).
 
-\subsection{Results: levelling accuracy}
-Table~\ref{tab:results} and Figs.~\ref{fig:ts}--\ref{fig:strat} summarise the mid-size car on class C roads. Four findings stand out.
+\subsection{Results: randomised drives}
+Table~\ref{tab:random} is our main accuracy result. Gating and settling cut the P95 error from 1.89\deg{} to 0.55\deg. Sensitivity calibration alone adds little (0.53\deg), because standstill disturbances and in-motion load changes dominate. Door logic gives a further reduction to 0.43\deg. \emph{No variant meets the $\pm0.25\deg$ target over whole drives}: the best is outside it for 15\% of driving time.
 
-\emph{The naive implementation is worse than useless.} Creeping onto the driveway ramp was read as a $-3.4\deg$ load change, and braking rebound at each stop added a further bias. The beam ended up about 3\deg{} low, which keeps glare small but pulls the cutoff's road intercept from 48\,m to 9\,m for a 0.6\,m lamp. Removing only the motion gate reproduces this failure.
+The naive version is not worse than no levelling in general. Without creep its P95 is 0.75\deg, far better than 1.91\deg{} unlevelled. With an undetected creep it rises to 2.14\deg, and it was worse than no levelling in 69\% of those 26 drives.
 
-\emph{Gating plus settling meets the target until an in-motion load change.} Before the snow slid off, SR-gated achieved a P95 of 0.34\deg{} (10\% of driving time outside $\pm0.25\deg$), and adding EOL sensitivity calibration cut this to 0.06\deg{} with no exceedances; the residual was dominated by the $\pm10\%$ sensitivity tolerance scaling each load step. Over the whole route the P95 rose to 0.39--0.44\deg{} because 50\,kg sliding off at speed left an uncorrected $-0.35\deg$ error until the end. This is the fundamental blind spot of stop-only updating, and it is what the in-motion estimators of later Koito patents address \cite{koito9969321,koito10676016}.
+\begin{table}[!t]
+\caption{Randomised Drives, Mid-Size Car, Class C (60 Drives $\times$ 10 Units): Levelling Error Over Whole Drives. Simulation Only.}
+\label{tab:random}
+\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & P95 [95\% CI] & ${>}0.25\deg$ & ${>}0.3\deg$ & \multicolumn{2}{c}{P95 (\deg)}\\
+\cmidrule(l){5-6}
+Strategy & (\deg) & (\%) & (\%) & creep & no creep\\
+\midrule
+None & 1.89 [1.75, 1.97] & 47 & 47 & 1.89 & 1.91\\
+SR naive & 1.82 [1.39, 2.05] & 46 & 41 & 2.14 & 0.75\\
+SR gated & 0.55 [0.50, 0.61] & 24 & 19 & 0.54 & 0.57\\
+SR gated + EOL & 0.53 [0.48, 0.58] & 21 & 16 & 0.50 & 0.55\\
+SR gated + EOL + door & 0.43 [0.39, 0.47] & 15 & 11 & 0.43 & 0.43\\
+\bottomrule
+\multicolumn{6}{@{}p{\columnwidth}@{}}{\scriptsize CI: bootstrap over drives.}
+\end{tabular}
+\end{table}
 
-\emph{Axle-height and camera baselines have their own biases.} The rear-only axle sensor tracked every load change, including the in-motion one, but under-estimated trunk loads by about 30\% because the unmeasured front rise depends on load position, leaving a $+0.8\deg$ (glare-side) bias for most of the loaded drive. The assumed camera model had the lowest exceedance time (12\%) but lagged after load changes because it updates only at speed.
+\subsection{Results: scripted drive, baselines and ablations}
+Table~\ref{tab:results} and Figs.~\ref{fig:ts}--\ref{fig:exc} give the scripted drive, which contains the 6\,m creep.
 
-\emph{Roughness affects instantaneous pitch, not levelling.} Class B and C produced identical levelling statistics; roughness, humps and potholes raised only the total-error P95 (oracle 0.40\deg{} on B, 0.58\deg{} on C). Speed humps and potholes produced transient pitch spikes of up to about 3\deg{} (Fig.~\ref{fig:ts}, top) that a semi-static system correctly ignores.
+\emph{Axle-height sensors do better here.} A rear sensor calibrated on the trunk load (P95 0.29\deg) and a front-plus-rear pair (0.31\deg) beat every stop-referenced variant (0.50--0.60\deg), as does ideal manual use (0.29\deg). The larger error of the rear sensor calibrated on a rear-seat load (0.71\deg) is a calibration choice, not a limit of the sensor. The case for an accelerometer therefore rests on cost, packaging and retrofit, not on accuracy.
 
-On the soft MathWorks stress case, errors scale with load pitch: SR-gated reached a pre-slide P95 of 0.98\deg{} without EOL sensitivity calibration and 0.22\deg{} with it, confirming that sensitivity calibration is the decisive feature on soft-sprung or heavily loaded vehicles.
+\emph{Motion gating matters most.} The creep changes measured tilt by 1.9\deg. The naive version reads this as load and leaves the beam up to 2.9\deg{} low (P5), which limits glare but pulls the cutoff's road intercept from 48\,m to 9\,m for a 0.6\,m lamp. Removing only the gate fails the other way. Creep and load together exceed the plausibility limit, the whole update is rejected, and the loaded beam stays high. A plausibility check can thus turn a visibility fault into a glare fault. Apart from this interaction the check never acted, so its benefit is untested.
+
+\emph{Settling} reduces P95 from 0.65\deg{} to 0.55\deg{} on the mid-size car and from 1.39\deg{} to 0.79\deg{} on the softer MathWorks car.
+
+\emph{Before and after the snow slide.} Before the slide, the three gated variants reach P95 values of 0.44\deg, 0.35\deg{} and 0.24\deg; only the variant with door logic meets the target. When 50\,kg slides off at speed, an uncorrected $-0.31\deg$ remains until the end.
+
+\emph{MathWorks car.} Errors scale with load pitch: 4.09\deg{} unlevelled, 0.79\deg{} gated with EOL and 0.74\deg{} with door logic. Here the naive version (3.54\deg{} on class B, 3.64\deg{} on class C) is somewhat better than no levelling even with the creep.
+
+\emph{Roughness.} Gated variants differ by less than 0.01\deg{} in P95 between class B and C. Single-sample variants differ more (naive: 2.75\deg{} on B, 2.94\deg{} on C). Roughness mainly raises the total error (oracle glare-side P95 0.31\deg{} on B, 0.47\deg{} on C). Humps and potholes cause transient pitch of up to about 3\deg, which a semi-static system ignores.
 
 \begin{table*}[!t]
-\caption{Simulated Levelling Performance, Mid-Size Car, ISO 8608 Class C with Potholes and Humps (300 Sensor Units). Simulation Only.}
+\caption{Scripted Drive, Mid-Size Car, ISO 8608 Class C With Potholes and Humps (300 Sensor Units). Simulation Only.}
 \label{tab:results}
 \centering\footnotesize\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lcccccccccc@{}}
 \toprule
 & \multicolumn{4}{c}{Levelling error, whole route} & \multicolumn{2}{c}{Before in-motion change} & \multicolumn{3}{c}{Total error, glare side} & Reach\\
 \cmidrule(lr){2-5}\cmidrule(lr){6-7}\cmidrule(lr){8-10}
-Strategy & RMS & P95 & ${>}0.25\deg$ & ${>}0.3\deg$ & P95 & ${>}0.25\deg$ & P95 up & $M_\mathrm{aim}$ & $\Delta W$ & at P5\\
- & (\deg) & (\deg) & (\%) & (\%) & (\deg) & (\%) & (\deg) & & (pts) & (m)\\
+Strategy & RMS & P95 & ${>}0.25\deg$ & ${>}0.3\deg$ & P95 & ${>}0.25\deg$ & P95 up & $\Delta W$ hal. & $\Delta W$ LED & at P5\\
+ & (\deg) & (\deg) & (\%) & (\%) & (\deg) & (\%) & (\deg) & (pts) & (pts) & (m)\\
 \midrule
-None & 1.58 & 2.71 & 53 & 53 & 2.71 & 43 & 2.87 & $>11^{\dagger}$ & $<-2.1^{\dagger}$ & 48\\
-Oracle semi-static & 0 & 0 & 0 & 0 & 0 & 0 & 0.47 & 2.03 & $-0.61$ & 48\\
-Manual (ideal use) & 0.25 & 0.64 & 27 & 11 & 0.29 & 23 & 0.39 & 1.71 & $-0.46$ & 25\\
-Axle sensor (rear) & 0.46 & 0.81 & 40 & 40 & 0.81 & 43 & 1.05 & 13.5$^{\dagger}$ & $-2.26^{\dagger}$ & 46\\
-SR naive & 1.94 & 3.10 & 65 & 62 & 2.69 & 50 & 0.24 & 1.31 & $-0.23$ & 9\\
-\textbf{SR gated} & 0.23 & 0.44 & 32 & 24 & 0.34 & 10 & 0.47 & 2.05 & $-0.62$ & 30\\
-\textbf{SR gated + EOL sens.\ cal.} & 0.19 & 0.39 & 30 & 26 & \textbf{0.06} & \textbf{0} & 0.43 & 1.88 & $-0.55$ & 31\\
-\quad no temperature comp. & 0.24 & 0.45 & 32 & 23 & 0.31 & 11 & 0.48 & 2.07 & $-0.63$ & 30\\
-\quad no settling & 0.36 & 0.75 & 36 & 32 & 0.44 & 15 & 0.43 & 1.88 & $-0.55$ & 23\\
-\quad no motion gate & 1.61 & 2.54 & 60 & 60 & 2.31 & 43 & 0.32 & 1.51 & $-0.36$ & 11\\
-Camera FOE (assumed) & 0.40 & 0.66 & 12 & 10 & 0.46 & 9 & 0.64 & 3.21 & $-1.01$ & 33\\
+None & 1.41 & 2.41 & 53 & 53 & 2.41 & 43 & 2.60 & $<-2.4^{\dagger}$ & $<-2.4^{\dagger}$ & 48\\
+Oracle semi-static & 0 & 0 & 0 & 0 & 0 & 0 & 0.47 & $-0.3$ & $-0.5$ & 48\\
+Manual (ideal use) & 0.14 & 0.29 & 10 & 0 & 0.20 & 0 & 0.50 & $-0.3$ & $-0.6$ & 34\\
+Rear sensor, rear-seat cal. & 0.41 & 0.71 & 40 & 40 & 0.71 & 43 & 0.96 & $-1.3$ & $-1.5$ & 42\\
+Rear sensor, trunk cal. & 0.18 & 0.29 & 24 & 4 & 0.29 & 16 & 0.38 & $-0.2$ & $-0.4$ & 34\\
+Front + rear sensors & 0.18 & 0.31 & 13 & 10 & 0.31 & 13 & 0.57 & $-0.4$ & $-0.7$ & 42\\
+\midrule
+SR naive & 1.81 & 2.94 & 63 & 62 & 2.55 & 48 & 0.32 & $-0.2$ & $-0.4$ & 9\\
+\textbf{SR gated} & 0.28 & 0.60 & 30 & 25 & 0.44 & 16 & 0.53 & $-0.3$ & $-0.6$ & 26\\
+\textbf{SR gated + EOL} & 0.26 & 0.55 & 26 & 21 & 0.35 & 11 & 0.50 & $-0.3$ & $-0.6$ & 27\\
+\textbf{SR gated + EOL + door} & 0.22 & 0.50 & 21 & 18 & 0.24 & 4 & 0.46 & $-0.3$ & $-0.5$ & 28\\
+\quad EOL, no temperature comp. & 0.26 & 0.55 & 27 & 21 & 0.35 & 11 & 0.50 & $-0.3$ & $-0.6$ & 27\\
+\quad EOL, no settling & 0.31 & 0.65 & 33 & 26 & 0.40 & 18 & 0.52 & $-0.3$ & $-0.6$ & 25\\
+\quad EOL, no motion gate & 1.43 & 2.16 & 61 & 60 & 2.20 & 44 & 2.36 & $<-2.4^{\dagger}$ & $<-2.4^{\dagger}$ & 42\\
+\quad EOL, no plausibility & 0.26 & 0.55 & 26 & 21 & 0.35 & 11 & 0.50 & $-0.3$ & $-0.6$ & 27\\
+\midrule
+Camera FOE (illustrative) & 0.35 & 0.56 & 12 & 10 & 0.40 & 9 & 0.60 & $-0.5$ & $-0.7$ & 34\\
 \bottomrule
-\multicolumn{11}{p{0.97\textwidth}}{\scriptsize $^{\dagger}$Beyond the 0--1\deg{} validity of (\ref{eq:maim}). $M_\mathrm{aim}$ and $\Delta W$ evaluated at the P95 upward total error. Reach: road intercept of the cutoff of a 0.6\,m lamp aimed at $-1.25\%$, shifted by the P5 (downward) levelling error.}
+\multicolumn{11}{p{0.97\textwidth}}{\scriptsize $\Delta W$: median over halogen or LED models from (\ref{eq:maim}) at the P95 upward total error, 50\,m, beam aimed at 0\deg. $^{\dagger}$Beyond the lowest measured photometric point. Reach: road intercept of the cutoff of a 0.6\,m lamp aimed at $-1.25\%$, shifted by the P5 (downward) levelling error.}
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{fig_timeseries.pdf}
-\caption{Simulated pitch and levelling error for one representative sensor unit (mid-size car, class C). Top: dynamic body pitch relative to the geometric road and the quasi-static load pitch. Bottom: levelling error while driving; the shaded band is the $\pm0.25\deg$ target. The step at 31\,min is the snow sliding off while moving.}
+\caption{Simulated pitch and levelling error for one sensor unit (scripted drive, mid-size car, class C). Top: dynamic body pitch relative to the geometric road and quasi-static load pitch. Bottom: levelling error while driving. The step at 31\,min is the snow sliding off while moving.}
 \label{fig:ts}
 \end{figure*}
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=\textwidth]{fig_strategies.pdf}
-\caption{Simulated P95 levelling error and percentage of driving time outside $\pm0.25\deg$ for all strategies and three vehicle/road cases. Dashed and dotted lines mark 0.25\deg{} and 0.30\deg.}
+\caption{Scripted drive: whole-route P95 levelling error and percentage of driving time outside $\pm0.25\deg$ for all strategies and four vehicle/road cases. Dashed line: 0.25\deg.}
 \label{fig:strat}
 \end{figure*}
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig_exceedance.pdf}
-\caption{Simulated exceedance of levelling error (pooled over 300 units, mid-size car, class C). Positive values raise glare; negative values shorten seeing distance.}
+\caption{Exceedance of levelling error on the scripted drive (300 units, mid-size car, class C). Positive values raise glare; negative values shorten seeing distance.}
 \label{fig:exc}
 \end{figure}
 
-\subsection{Winter temperature swings}
-Within the simulated drive the sensor never exceeded $+21\,^\circ$C and temperature changed little during most stops, so temperature compensation had negligible effect in-route (Table~\ref{tab:results}). The dangerous case is a reference stored at key-off when warm and compared at key-on after a cold soak, which is equivalent to a 60\,K swing between reference and measurement. A 100\,000-unit Monte Carlo over the datasheet drift tolerance gives an uncompensated error with P95 of 0.65\deg{} (maximum 0.69\deg), and 64\% of units exceed 0.25\deg. With a 25\%-residual per-unit compensation, the P95 falls to 0.12\deg{} (maximum 0.17\deg), with no units over 0.25\deg. Temperature compensation is therefore mandatory for any design that carries references across parking periods, and it becomes a pass criterion in experiment E1.
+\subsection{Results: failure modes}
+Fig.~\ref{fig:robust} varies one factor of the scripted drive at a time (100 units).
 
-\subsection{Hills and vertical curves: geometry dominates}
-On a parabolic vertical curve, grade changes by $1/(100K)$ per metre, so two vehicles $S$ metres apart differ in pitch by
+\emph{Creep length.} The naive P95 grows from 0.94\deg{} with no creep to 2.98\deg{} at 6\,m and passes the unlevelled 2.41\deg{} between 3 and 4\,m. Gated variants do not respond to creep.
+
+\emph{Early load changes.} Moving the three later load events to 2, 1 and 0.5\,s after standstill raises the gated + EOL P95 from 0.58\deg{} to 0.93\deg, 1.40\deg{} and 1.65\deg: part of the load arrives before the reference is taken. This is at least as serious as the snow slide, and passengers often open doors at once. Door logic limits the error to 0.75\deg{} at 0.5\,s, assuming the door opens up to 1\,s before the load changes. It mitigates the problem but does not solve it.
+
+\emph{Standstill disturbances.} With none, gated + EOL reaches 0.06\deg{} before the snow slide, which is close to the 0.05\deg{} actuator step and not a realistic figure. Offsets of $\pm0.05\deg$, $\pm0.1\deg$ and $\pm0.2\deg$ raise it to 0.20\deg, 0.35\deg{} and 0.64\deg. This assumed parameter sets the accuracy floor and is the first quantity to measure on a vehicle.
+
+\emph{Accumulation.} The correction is a running sum with no absolute reference, so errors do not decay. An event-level model (no vehicle dynamics) with one overnight soak of 10--60\,K, four load events, ten other stops per day and rare in-motion shifts gives Fig.~\ref{fig:robust}(c). With temperature compensation, the P95 error reaches 1.2\deg{} after 5 days and 2.7\deg{} after 20; with door logic it is still 0.9\deg{} and 1.8\deg. Adding an in-motion correction with the example resolution, threshold and step given in RE49,609 (0.04, 0.1 and 0.03\deg) \cite{koito8838343}, applied 20 times a day (assumed), holds it at about 0.06\deg. These example values are not a demonstrated accuracy, but the conclusion is clear: \emph{stop-only updating is not viable on its own}, and a production design needs an in-motion correction of the kind already patented, or another absolute reference.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_robust.pdf}
+\caption{Failure modes (simulation). (a) Whole-route P95 error versus undetected creep length. (b) Versus the start of the three later load changes after standstill. (c) P95 error accumulated over days in the event-level model; values beyond a few degrees would be stopped by actuator travel. Dashed lines: 0.25\deg.}
+\label{fig:robust}
+\end{figure*}
+
+\subsection{Winter temperature swings}\label{sec:thermal}
+On the scripted drive the sensor warmed or cooled slowly during stops, and removing temperature compensation changed nothing measurable. The demanding case is a reference stored warm at key-off and compared at key-on after a cold soak. When the parking stop was rerun with a 60\,K swing between reference and final reading, the pre-slide P95 was 0.35\deg{} with compensation and 0.75\deg{} without. For one such comparison in isolation, 100\,000 units with drift uniform within the typical value give an uncompensated P95 of 0.65\deg{} (64\% of units above 0.25\deg) and a compensated P95 of 0.12\deg. The drift value is typical, not guaranteed. If it is instead treated as one standard deviation of a Gaussian, the P95 values become 1.34\deg{} and 0.22\deg, with 3\% of compensated units above 0.25\deg. Compensation is therefore needed if references are carried across key-off, and the true drift distribution must be measured (experiment E1).
+
+\subsection{Hills and vertical curves}
+On a parabolic vertical curve, grade changes by $1/(100K)$ per metre. Two vehicles $S$ metres apart and both on the curve differ in pitch by
 \begin{equation}
 \Delta\psi = \frac{S}{100K}\ \text{rad},
 \label{eq:vc}
 \end{equation}
-and, because the line joining them follows the chord, the oncoming eye is displaced relative to each beam axis by $S/(200K)$, toward the high-intensity zone on crests and away from it (with shortened seeing distance) on sags. Table~\ref{tab:vc} evaluates this at stopping sight distance; for crests, the lamp (0.6\,m) to eye (1.08\,m) line of sight exists only for $S\le\sqrt{200K}(\sqrt{0.6}+\sqrt{1.08})$ \cite{albertahgdg}. On a Calgary 50\,km/h crest ($K=7$) at 65\,m the relative pitch is 5.3\deg{} and the eye shift 2.7\deg, more than six times the flat-road eye elevation (0.42\deg) and an order of magnitude more than the simulated levelling residual (Fig.~\ref{fig:vc}). No levelling system can or should remove this; it is a road-geometry effect, which is relevant to transportation engineers because sag curves are already designed using a 0.6\,m headlamp and 1\deg{} upward divergence \cite{albertahgdg}. A levelling error that raises the beam adds directly to that divergence. Grades themselves are harmless to a correctly referenced system: in the simulation, stops on 4--7\% grades produced no measurable error once settling and gating were applied, because differencing removes the grade term to first order.
+and, because the line joining them follows the chord, the oncoming eye is displaced relative to each beam axis by $S/(200K)$. On crests the eye moves toward the high-intensity zone. On sags it moves away from it, and the driver's own seeing distance shortens. Both vehicles fit on the curve only if the grade change $A$ (\%) is at least $S/K$. For a shorter curve, of length $AK<S$, the largest displacement is
+\begin{equation}
+\delta_\mathrm{max}=\frac{A}{100}\Bigl(1-\frac{AK}{2S}\Bigr)\ \text{rad}.
+\label{eq:short}
+\end{equation}
+Table~\ref{tab:vc} evaluates both at stopping sight distance. On crests, the line of sight from lamp (0.6\,m) to eye (1.08\,m) exists only for $S\le\sqrt{200K}(\sqrt{0.6}+\sqrt{1.08})$ \cite{albertahgdg}.
+
+At minimum $K$, crests can displace the eye \emph{toward} the beam by up to 1.0--2.7\deg, if the grade change is large enough; a 4\% change gives 1.0--1.8\deg. The flat-road eye elevation at 65\,m is only 0.42\deg, so on such a crest even a correctly aimed beam can illuminate an oncoming eye from below the cutoff. The shift is about 2--6 times the 0.43\deg{} levelling P95 (Fig.~\ref{fig:vc}), but it is brief: two vehicles that approach at the design speed close the sight distance in 2--3\,s, while a levelling error lasts until it is corrected. Semi-static levelling cannot remove crest glare. Sag curves do not add to oncoming glare in this geometry. They matter for visibility, and their design already assumes a 0.6\,m headlamp with 1\deg{} upward divergence \cite{albertahgdg}. These are upper bounds from design minima; exposure on real Calgary streets needs surveyed profiles.
+
+Grades themselves do little harm to a correctly referenced system, because differencing removes the grade term to first order.
 
 \begin{table}[!t]
 \caption{Vertical-Curve Geometry at Stopping Sight Distance}
 \label{tab:vc}
-\centering\footnotesize
-\begin{tabular}{@{}lcccc@{}}
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Curve & $K$ & $S$ (m) & $S/(100K)$ & $S/(200K)$\\
+ & & & $A$ needed & \multicolumn{2}{c}{Eye displacement}\\
+\cmidrule(l){5-6}
+Curve & $K$ & $S$ (m) & $S/K$ (\%) & bound & $A=4\%$\\
 \midrule
-Calgary crest 50\,km/h \cite{calgarydgss} & 7 & 65 & 5.3\deg & 2.7\deg\\
-Calgary sag 50\,km/h \cite{calgarydgss} & 6 & 65 & 6.2\deg & 3.1\deg\\
-Calgary crest 60\,km/h \cite{calgarydgss} & 15 & 85 & 3.2\deg & 1.6\deg\\
-Alberta crest 70\,km/h \cite{albertahgdg} & 17 & 104 & 3.5\deg & 1.8\deg\\
-Alberta sag 70\,km/h \cite{albertahgdg} & 23 & 104 & 2.6\deg & 1.3\deg\\
-Alberta sag 100\,km/h \cite{albertahgdg} & 45 & 183 & 2.3\deg & 1.2\deg\\
-Alberta crest 100\,km/h \cite{albertahgdg} & 52 & 183 & 2.0\deg & 1.0\deg\\
+\multicolumn{6}{@{}l}{\emph{Crests (eye moves toward the beam)}}\\
+Calgary 50\,km/h \cite{calgarydgss} & 7 & 65 & 9.3 & 2.7\deg & 1.8\deg\\
+Calgary 60\,km/h \cite{calgarydgss} & 15 & 85 & 5.7 & 1.6\deg & 1.5\deg\\
+Alberta 70\,km/h \cite{albertahgdg} & 17 & 104 & 6.1 & 1.8\deg & 1.5\deg\\
+Alberta 100\,km/h \cite{albertahgdg} & 52 & 183 & 3.5 & 1.0\deg & 1.0\deg\\
+\multicolumn{6}{@{}l}{\emph{Sags (eye moves away from the beam)}}\\
+Calgary 50\,km/h \cite{calgarydgss} & 6 & 65 & 10.8 & 3.1\deg & 1.9\deg\\
+Alberta 70\,km/h \cite{albertahgdg} & 23 & 104 & 4.5 & 1.3\deg & 1.3\deg\\
+Alberta 100\,km/h \cite{albertahgdg} & 45 & 183 & 4.1 & 1.2\deg & 1.2\deg\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -371,58 +510,68 @@ Alberta crest 100\,km/h \cite{albertahgdg} & 52 & 183 & 2.0\deg & 1.0\deg\\
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig_vcurves.pdf}
-\caption{Eye displacement relative to the beam axis on vertical curves versus separation (crests solid, truncated at lamp-to-eye line of sight; sags dashed), compared with the flat-road eye elevation and the simulated SR-gated P95 levelling error (shaded).}
+\caption{Displacement of the oncoming eye toward the beam on crests versus separation. Solid: upper bound $S/(200K)$, truncated at the lamp-to-eye line of sight. Dashed: a 4\% grade change, from (\ref{eq:short}). The flat-road eye elevation and the P95 levelling error of Table~\ref{tab:random} (gated + EOL + door) are shown for scale.}
 \label{fig:vc}
 \end{figure}
 
-\subsection{Translation to irritation}
-Applying (\ref{eq:maim})--(\ref{eq:pipeline}) to the glare-side P95 total error, an unlevelled loaded car imposes an eye-illuminance multiplier beyond the model's range ($>11$, $\Delta W<-2.1$), whereas SR-gated holds the multiplier near 2 ($\Delta W\approx-0.6$), close to the oracle's 2.03 that represents unavoidable dynamic pitch on class C roads. For the halogen example of Section~\ref{sec:model}, this is the difference between $W_\mathrm{lab}\approx1$ (unbearable) and $W_\mathrm{lab}\approx2.6$ at the P95 moment.
+\subsection{Translation to glare}
+Table~\ref{tab:results} applies (\ref{eq:maim}) to the P95 upward total error at 50\,m for a beam aimed at 0\deg. An unlevelled loaded car loses more than 2.4 de Boer points. The gated variants lose about 0.3 (halogen) to 0.6 (LED), close to the oracle's 0.3 to 0.5. Two conclusions follow. At the P95 moment, the glare that remains after gated levelling comes mostly from dynamic pitch that no semi-static system removes; a dynamic leveller would be needed to go further. And because the photometric penalty is small below about 0.5\deg, differences among the gated variants matter less for glare than for seeing distance, where a low beam costs reach (26--28\,m at P5 against 48\,m).
 
 %=====================================================================
 \section{Relation to EU Adaptive and Matrix Headlamps}\label{sec:adb}
-Under UN~R48, dipped beams above 2\,000\,lm must have automatic levelling, so essentially all EU LED and matrix lamps already carry a level sensor and vertical servo \cite{unr48}; an Audi A6 matrix system, for example, combines camera-controlled segment masking with a vehicle level sensor and height-adjustment servomotor \cite{hellaaudi}. A separate accelerometer module would duplicate that chain. The proposed unit fits instead where no such chain exists: North American vehicles, which have no R48-style levelling mandate; lamps below the 2\,000\,lm threshold, including halogen; and older fleet vehicles where retrofit is feasible. U.S.\ ADB remains nascent: the rule took effect in February 2022 \cite{nhtsa2022adb}, and by late 2026 only a few makes had enabled it, with others announced for 2027 models \cite{bostonglobe2026}.
+Most EU LED and matrix lamps already have a level sensor and vertical servo, because dipped beams above 2\,000\,lm may not rely on manual levelling \cite{unr48,lottner2025}; an Audi A6 matrix system, for example, combines camera-controlled segment masking with a vehicle level sensor and height-adjustment servomotor \cite{hellaaudi}. A separate accelerometer module would duplicate that chain. The proposed unit fits instead where no such chain exists: North American vehicles, which have no R48-style levelling mandate; lamps below the 2\,000\,lm threshold, including halogen; and older fleet vehicles where retrofit is feasible. U.S.\ ADB remains nascent: the rule took effect in February 2022 \cite{nhtsa2022adb}, and by late 2026 only a few makes had enabled it, with others announced for 2027 models \cite{bostonglobe2026}.
 
 Pitch matters for ADB too. ADB dark zones are angular masks relative to the lamp, so a pitch error $\Delta\theta$ shifts the shadow-box edge at distance $d$ by
 \begin{equation}
 \Delta y = d\tan\Delta\theta ,
 \label{eq:adb}
 \end{equation}
-which is 0.22\,m at 50\,m for 0.25\deg, 0.44\,m for 0.5\deg, and 2.5\,m for the unlevelled P95 of 2.87\deg. The simulated SR-gated glare-side P95 (0.47\deg) shifts the mask edge by about 0.41\,m at 50\,m, comparable to the vertical tolerance between an oncoming eye and a mask edge. The FMVSS~108 rule discards data when pitch deviates from the scenario mean by more than 0.3\deg{} \cite{nhtsa2022adb}; we adopt $\pm0.3\deg$ as an accuracy target for quasi-static levelling, so that residual error stays within what the U.S.\ ADB test already treats as noise. The pre-slide SR-gated result with EOL calibration (P95 0.06\deg) meets it with margin; the whole-route result does not, which motivates an in-motion check.
+which at 50\,m is 0.22\,m for 0.25\deg{} and 2.3\,m for the unlevelled glare-side P95 of 2.60\deg. The gated variants' 0.46--0.53\deg{} gives 0.40--0.46\,m. The FMVSS~108 rule discards data when pitch deviates from the scenario mean by more than 0.3\deg{} \cite{nhtsa2022adb}; we use $\pm0.3\deg$ as a secondary accuracy target for quasi-static levelling. On the scripted drive the variant with door logic meets it before the in-motion load change (P95 0.24\deg), and no variant meets it over whole drives.
 
 %=====================================================================
 \section{Experimental Design}\label{sec:exp}
-The protocol is staged so that each stage gates the next (Table~\ref{tab:exp}). All stages log raw sensor data at 100\,Hz or faster for offline replay through the same code used in simulation.
+The protocol is staged so that each stage gates the next (Table~\ref{tab:exp}). Criteria are set where the simulation predicts a pass for the full design (gated + EOL + door), so that a failure is informative. All stages log raw sensor data at 100\,Hz or faster for offline replay through the code used in simulation.
 
 \begin{table*}[!t]
 \caption{Staged Experimental Protocol}
 \label{tab:exp}
 \centering\footnotesize
-\begin{tabular}{@{}p{1.9cm}p{3.6cm}p{3.1cm}p{3.1cm}p{4.6cm}@{}}
+\begin{tabular}{@{}p{1.9cm}p{4.2cm}p{3.4cm}p{2.9cm}p{4.0cm}@{}}
 \toprule
-Stage & Hypotheses & Independent variables & Dependent variables & Pass criteria\\
+Stage & Hypotheses & Independent variables & Dependent variables & Pass criteria (simulation prediction)\\
 \midrule
-E1 Bench: tilt table and thermal chamber & H1: after EOL calibration, differenced tilt error $\le0.05\deg$ over $\pm8\deg$; H2: compensated drift $\le0.1\deg$ over $-30\to+30\,^\circ$C & Tilt angle; temperature profile; unit (n$\ge$10) & Tilt error vs.\ reference inclinometer; drift (m$g$/\textdegree C); noise & Static error $\le0.05\deg$ (P95); 60\,K key-off/key-on error $\le0.15\deg$; actuator step $\le0.05\deg$, backlash $\le0.05\deg$\\
-E2 Vehicle load cases (R48 Annex~5) & H3: cutoff inclination stays in $-1.25\%\pm0.45\%$ in every load case & Load case (driver; driver+passenger; full; trunk; towing); stop on 0/4/8\% grade; creep & Inclination on aim screen; reference inclinometer; ride heights & All load cases within $\pm0.25\deg$; settle $\le$5\,s after door close; no update after creep\\
-E3 On-road Calgary route & H4: P95 quasi-static error $\le0.3\deg$; H5: eye illuminance at 1.1\,m reduced vs.\ unlevelled & Levelling on/off; route segment (grade, crest, sag, rough); load & Reference IMU pitch; photometer illuminance; GPS & P95 $\le0.3\deg$; $\le$5\% time outside $\pm0.3\deg$; loaded illuminance within 25\% of unloaded\\
-E4 Human factors (static, dynamic) & H6: de Boer rating with levelling on (loaded) is not worse than unloaded by $>$0.5 points; H7: model-predicted $\Delta W$ within $\pm0.5$ of observed & Aim offset (0, +0.25, +0.5, +1.0\deg); age group; distance & de Boer rating; eye illuminance; eye-tracking (optional) & Equivalence margin $\pm0.5$ point; model RMSE $\le0.7$ point\\
+E1 Bench: tilt table and thermal chamber & H1: after EOL calibration, P95 tilt-change error $\le0.05\deg$ for changes up to 3\deg{} and $\le0.15\deg$ up to 8\deg; H2: compensated 60\,K key-off/key-on error has P95 $\le0.15\deg$ & Tilt angle; temperature profile; unit ($n\ge10$) & Tilt error vs.\ reference inclinometer; drift (m$g$/\textdegree C); noise & H1 and H2 limits (predicted 0.05\deg, 0.12\deg; and 0.12\deg{} if drift is uniform within the typical value, 0.22\deg{} if Gaussian); actuator step $\le0.05\deg$, backlash $\le0.05\deg$\\
+E2 Vehicle load cases (R48 Annex~5) & H3: after each load change made at standstill, levelling error stays within $\pm0.25\deg$ & Load case (driver; driver+passenger; full; trunk; towing); stop on 0/4/8\% grade; creep 0--6\,m; door opening 0.5, 1, 2 and 5\,s after stop & Inclination on aim screen; reference inclinometer; ride heights; attitude scatter with no load change & Single load change $\ge$3\,s after stop within $\pm0.25\deg$; settled $\le$5\,s after door close; no update after creep. Earlier load changes: error reported, no pass limit (predicted to fail)\\
+E3 On-road Calgary route & H4: from a fresh zero, over one drive with no in-motion load change and no load change within 3\,s of stopping, P95 quasi-static error $\le0.3\deg$; H5: eye illuminance at 1.1\,m is lower levelled than unlevelled when loaded & Levelling on/off; route segment (grade, crest, sag, rough); load & Reference IMU pitch; photometer illuminance; GPS & P95 $\le0.3\deg$ and $\le$5\% of time outside $\pm0.3\deg$ (predicted P95 0.24\deg). Separate runs with a staged in-motion load change, and a 4-week accumulation log: error reported, no pass limit\\
+E4 Human factors (static, dynamic) & H6: mean de Boer rating for \emph{loaded, levelled} is not lower than for \emph{unloaded} by 0.5 points or more (non-inferiority); H7: (\ref{eq:maim}) with the test lamp's own photometry predicts $\Delta W$ with RMSE $\le0.7$ & Static: aim offset (0, +0.25, +0.5, +1.0\deg). Dynamic: unloaded; loaded, unlevelled; loaded, levelled. Both: age group; distance & de Boer rating; eye illuminance; eye-tracking (optional) & H6: lower bound of the one-sided 97.5\% confidence interval above $-0.5$; H7: RMSE $\le0.7$\\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \subsection{E1: Bench and thermal chamber}
-A manual precision tilt table (or a machinist's sine bar on a surface plate) steps the module through $\pm8\deg$ in 0.5\deg{} increments against a reference inclinometer; the Murata SCA3300 is a low-cost reference candidate (SGD~40.98 at 1k \cite{digikeysca3300}). A thermal chamber cycles $-30\to+30\,^\circ$C at the rates of Fig.~\ref{fig:route} and reproduces the key-off/key-on scenario. Ten or more units establish the spread of offset drift, sensitivity and cross-axis terms, which then replace the datasheet distributions in the simulation.
+A manual precision tilt table (or a machinist's sine bar on a surface plate) steps the module through $\pm8\deg$ in 0.5\deg{} increments against a reference inclinometer; the Murata SCA3300 is a low-cost reference candidate (SGD~40.98 at 1k \cite{digikeysca3300}). With a $\pm1\%$ residual on each axis, the predicted P95 error is 0.05\deg{} for a 3\deg{} change and 0.12\deg{} for 8\deg, which sets the two limits in H1. A thermal chamber cycles $-30\to+30\,^\circ$C at the rates of Fig.~\ref{fig:route} and reproduces the key-off/key-on scenario. Ten or more units give a first estimate of the spread of offset drift, sensitivity and cross-axis terms, which then replace the datasheet distributions in the simulation. Actuator backlash and the lag between the sensor element and its temperature reading, which the simulation omits, are measured here.
 
 \subsection{E2: Vehicle load cases}
-On a level aim pad, the vehicle is loaded through the R48 Annex~5 load cases (the exact list should be taken from the current R48 text; it was not extracted verbatim in our notes) plus a 250\,kg trunk case and towing. A headlamp aimer or aim screen measures inclination; a reference inclinometer on the body and ride-height measurements give ground truth. Stops on 0, 4 and 8\% grades and a creep onto a ramp test the gating logic directly.
+On a level aim pad, the vehicle is loaded through the load cases of UN~R48 Annex~5, taken from the series of amendments in force at the time of testing, plus a 250\,kg trunk case and towing. A headlamp aimer or aim screen measures inclination; a reference inclinometer on the body and ride-height measurements give ground truth. Stops on 0, 4 and 8\% grades, creeps onto a ramp and prompt door openings test the gating and door logic directly. Repeated stops with no load change, with engine on and off, with brake hold engaged and released, and with occupants moving, measure the standstill disturbance on which the simulated accuracy depends.
 
 \subsection{E3: On-road Calgary route}
 The route mirrors Section~\ref{sec:sim}: an arterial with 7\% grades, a 12\% residential street, a crest and sag of known $K$ from City records, and a poor-PQI segment. Following IIHS and FMVSS practice, illuminance is measured at 1.1\,m eye height with photometers sampling at $\ge$100\,Hz through a 35\,Hz low-pass filter \cite{iihsprotocol,nhtsa2022adb}, here on a stationary roadside fixture facing the test vehicle at 30--120\,m. Pitch ground truth comes from an OxTS-class GNSS/INS (IIHS uses an RT2002 at 100\,Hz with $\pm0.05\deg$ pitch accuracy \cite{iihsprotocol}); a lower-cost tactical IMU is acceptable if its accuracy is stated. Tests run with ambient illuminance $\le0.3$\,lx and LEDs warmed for 15\,minutes \cite{iihsprotocol}. Each condition is driven at least five times in balanced order.
 
 \subsection{E4: Human-factors glare rating}
-Following the BASt design (47 participants, younger and older groups, de Boer ratings) \cite{kosmas2019} and LRC's (repeated-measures ANOVA on de Boer ratings) \cite{lrc2016tla}, participants seated in a stationary vehicle at 1.1\,m eye height rate a test vehicle whose aim is offset by 0, +0.25, +0.5 and +1.0\deg{} (static block) and then rate passes on a closed course (dynamic block). Range demonstrations, counterbalancing and practice trials follow Fotios and Kent \cite{fotios2021}. \emph{Sample size}: for a within-subject contrast of 0.5 de Boer point with an assumed SD of differences of 1.0 ($d_z=0.5$), a two-sided paired test at $\alpha=0.05$ with 80\% power needs 34 participants, and 45 with a Bonferroni correction over three contrasts (noncentral-$t$ calculation). We therefore propose $n=48$: 24 younger (20--35 years) and 24 older (60--80 years), which also detects an age-group difference of $d\ge0.82$. Because the BASt load effect was 2.6 points \cite{kosmas2019}, the design has ample power for primary effects; the stated power targets the smaller levelling-residual effects. \emph{Analysis}: a linear mixed model with aim offset, age group and their interaction as fixed effects and participant as a random intercept (random slopes for offset if supported), plus an ordinal (cumulative-link) mixed model as a robustness check because de Boer ratings are ordinal; H6 is tested by two one-sided tests against a $\pm0.5$ point margin. \emph{Ethics}: human-subject work requires review by the appropriate UCalgary research ethics board (for non-clinical studies, normally the Conjoint Faculties Research Ethics Board), with screening for visual acuity and exclusion of participants with uncorrected eye disease.
+Following the BASt design (47 participants, younger and older groups, de Boer ratings) \cite{kosmas2019} and LRC's (repeated-measures ANOVA on de Boer ratings) \cite{lrc2016tla}, participants seated in a stationary vehicle at 1.1\,m eye height rate a test vehicle in two blocks. The static block offsets the aim by 0, +0.25, +0.5 and +1.0\deg. The dynamic block compares three conditions on a closed course: unloaded; loaded, unlevelled; and loaded, levelled. Range demonstrations, counterbalancing and practice trials follow Fotios and Kent \cite{fotios2021}.
+
+\emph{Blinding}: an operator out of the participants' sight sets aim and load in a randomised order. Every trial includes an actuator movement and a load-change pause, whether or not anything changes. Neither participants nor the experimenter who records ratings is told the condition.
+
+\emph{Exposure limits}: photometry of the test vehicle is measured beforehand. Eye illuminance is capped at 5\,lx, the highest level in the NHTSA laboratory study \cite{nhtsa809672}, by increasing distance or dimming. Exposures last a few seconds with recovery pauses, and participants can look away or stop at any time.
+
+\emph{Sample size}: for a within-subject contrast of 0.5 de Boer points with an assumed SD of differences of 1.0, a two-sided paired test at $\alpha=0.05$ with 80\% power needs 34 participants, and 45 with a Bonferroni correction over three contrasts (noncentral-$t$ calculation). The non-inferiority test of H6 (margin 0.5, one-sided $\alpha=0.025$, true difference zero) also needs 34. We plan $n=48$: 24 younger (20--35 years) and 24 older (60--80 years). The SD of 1.0 is a planning assumption without a source, and the result is sensitive to it: at $n=48$, power for H6 is 92\%, 77\% and 62\% for an SD of 1.0, 1.25 and 1.5. A pilot with 8--10 participants will therefore estimate the variance components, and the final $n$ will come from a simulation-based power analysis of the mixed model below.
+
+\emph{Analysis}: a linear mixed model with condition, distance, age group and the condition-by-age interaction as fixed effects and participant as a random intercept (random slopes if supported), plus an ordinal (cumulative-link) mixed model as a robustness check. H6 is tested once, as non-inferiority.
+
+\emph{Ethics}: human-subject work requires review by the appropriate University of Calgary research ethics board, with screening for visual acuity and exclusion of participants with uncorrected eye disease.
 
 \subsection{Budget-conscious equipment}
-Table~\ref{tab:equip} lists equipment with low-cost alternatives. Prices for photometers, luminance cameras and reference INS were not verified and are best handled by borrowing or renting; collaboration with groups that already own GNSS/INS equipment is the cheapest route.
+Table~\ref{tab:equip} lists equipment with low-cost alternatives. We did not verify prices for photometers, luminance cameras and reference INS; borrowing or renting them is likely to be cheapest.
 
 \begin{table}[!t]
 \caption{Equipment and Low-Cost Alternatives}
@@ -436,7 +585,7 @@ Sensor under test & AIS2IH module & US\$4.10 qty 1 \cite{digikeyais2ih}\\
 Reference tilt & Precision inclinometer & SCA3300 (SGD 40.98, 1k) \cite{digikeysca3300}\\
 Actuators & OEM stepper & Retail US\$70.99 each \cite{dorman926202}\\
 Aim measurement & Optical aimer US\$955--1\,781 \cite{toolsourceaimers} & Aim screen, laser level\\
-Pitch truth (road) & OxTS RT-class INS & Borrow from Geomatics groups\\
+Pitch truth (road) & OxTS RT-class INS & Borrowed or rented unit\\
 Eye illuminance & Gamma/Konica photometers, 200\,Hz & Calibrated lux meter + DAQ ($\ge$100\,Hz)\\
 Thermal & Environmental chamber & Departmental chamber; outdoor winter soak\\
 Rating study & Closed course, eye tracker & Parking lot at night; no eye tracker\\
@@ -444,19 +593,31 @@ Rating study & Closed course, eye tracker & Parking lot at night; no eye tracker
 \end{tabular}
 \end{table}
 
-\subsection{Potential UCalgary collaborators}
-Based on public profiles only, and without having contacted anyone, the following appear to be natural fits: Lina Kattan for the transportation-systems framing, City of Calgary links and the AMA-funded lab \cite{kattanprofile}; Kartikeya Murari for photometric and spectral measurement \cite{murariprofile,cp24murari}; Sayeh Bayat for older-driver human factors and ethics experience with driving studies \cite{bayatprofile,bayatreb}; and Naser El-Sheimy or the PLAN group (Kyle O'Keefe) for MEMS IMU characterisation and reference INS equipment \cite{elsheimyprofile,planlab,okeefeprofile}.
-
 %=====================================================================
 \section{Limitations}\label{sec:lim}
-The simulation is linear and small-angle, uses a half-car (no roll, no tyre enveloping), and models loads as external forces without changing mass or inertia. The mid-size parameter set, anti-pitch fraction, CG height, temperature profile, speed-hump and pothole geometry, wheel-tick resolution, 25\% compensation residual and the camera model are our assumptions, not measured values. The MathWorks defaults are a teaching model and overstate load pitch. The irritation multiplier (\ref{eq:maim}) is fitted to three points from one presentation \cite{bullough2025dvn} and is valid only to 1\deg; the field correction comes from one study \cite{fhwa04138}. ISO~8608 parameters were taken from a secondary preprint \cite{arxiv260505235}. The accelerometer error model uses typical datasheet values; long-term offset shifts (up to $\pm300$\,m$g$ in the datasheet's long-term limits) would require periodic recalibration. Stop-only updating cannot see load changes while moving; the snow-slide case shows that this is not hypothetical in a Calgary winter.
+\emph{Vehicle and scenario.} The simulation is linear and small-angle, uses a half-car (no roll, no tyre enveloping), and models loads as external forces without changing mass or inertia. The mid-size parameter set, anti-pitch fraction, CG height, temperature profile, speed-hump and pothole geometry, wheel-tick resolution, 25\% compensation residual, door lead time and camera model are our assumptions. So are the distributions behind the randomised drives: the frequency of creeps, early loads and in-motion load changes in real use is unknown.
+
+\emph{Standstill disturbances.} Stiction, brake-hold release and occupant movement are lumped into one assumed offset that largely determines the reported accuracy. Engine vibration, wind, actuator backlash, mounting compliance and thermal gradients between the sensor element and its temperature reading are not modelled and would add error. The axle-sensor baselines do not include linkage wear or failure, which would worsen them.
+
+\emph{Sensor.} Offset, drift and cross-axis errors use typical datasheet values. The datasheet's long-term offset limit of $\pm300$\,m$g$ means that periodic recalibration may be needed.
+
+\emph{Glare.} The photometric sample is small, not market-weighted, contains one HID model, and covers one column of the beam at fixed test points. The field correction comes from one study \cite{fhwa04138}, and (\ref{eq:scb}) predicts discomfort, not disability, glare.
+
+\emph{Sources.} ISO~8608 parameters come from a secondary source \cite{arxiv260505235}. The R48 limits quoted are from the text published in the EU Official Journal in 2019 \cite{unr48}; the 09 series of amendments changes the levelling requirements from September 2027 \cite{lottner2025}, so they must be checked against the text in force before testing.
 
 %=====================================================================
 \section{Conclusion}\label{sec:concl}
-The decisive variable in headlamp irritation is vertical geometry after the vehicle leaves the factory, and the irritation model makes that cost explicit: about two de Boer points per degree of upward error. A stop-referenced accelerometer leveller, an established technique that we do not claim, can be built for roughly the cost of a single workshop aim adjustment. The simulation shows that its quality depends almost entirely on implementation details that patents leave unstated. Settling and wheel-tick motion gating separate a useful device from one that is worse than none, end-of-line sensitivity calibration buys the last factor of five in accuracy, temperature compensation is essential once references span a winter parking period, and an in-motion check is needed for loads that change at speed. Equally important for transportation engineers, Calgary's own vertical-curve standards place oncoming drivers 1--3\deg{} off-axis at crests and sags, so the residual glare problem on hilly urban streets is partly a road-design problem that no vehicle-side device can solve. The staged protocol is designed to turn these simulation claims into measured ones.
+Stop-referenced accelerometer levelling is an established technique that we do not claim. This study quantified, in simulation, where it works and where it fails. Over randomised drives, settling and wheel-tick motion gating cut the P95 levelling error from 1.89\deg{} to 0.55\deg, and sensitivity calibration with door logic cut it to 0.43\deg. None of these met a $\pm0.25\deg$ target over whole drives, and well-calibrated axle-height sensors did better. Settling is disclosed in the patents we cite. Wheel-tick gating below the speed-signal cut-off, which we did not find in them, is what keeps an undetected creep from causing errors of two degrees or more.
+
+Four weaknesses should guide further work: load changes within about 2\,s of stopping, load changes in motion, attitude scatter at standstill, and accumulation of error over days. The last means that stop-only updating needs an absolute in-motion correction, and temperature compensation if references span a winter parking period.
+
+Measured low-beam photometry shows that aim error costs little discomfort until the oncoming eye crosses the cutoff, and then one to two de Boer points or more. The penalty depends on distance, nominal aim and lamp. Crest curves at minimum design $K$ can displace an oncoming eye toward the beam by up to 1.0--2.7\deg{} for a few seconds, which semi-static levelling cannot remove. The staged protocol is designed to test these predictions on real sensors, vehicles and drivers.
+
+\section*{Data and Code Availability}
+The simulation code, the transcribed photometry table and the results are available from the author.
 
 \section*{Acknowledgment}
-Simulation code, figures and the literature notes underlying this draft are available from the author. No external funding was received.
+No external funding was received. An AI assistant (Claude, Anthropic) was used in revising the simulation code, figures and text. The author is responsible for the content.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
