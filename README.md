@@ -89,7 +89,7 @@ SR = stop-referenced; EOL = end-of-line sensitivity calibration. The door signal
 
 ## Photometry data
 
-`sim/data/low_beam_photometry.csv` holds intensities at five FMVSS 108 test points, as measured before re-aim. Each row names the NHTSA report and PDF page it came from. The values were extracted by script and spot-checked against page images for two lamps; check a row against its report before reusing it. The sample is not weighted by sales and contains two LED models and one HID model.
+`sim/data/low_beam_photometry.csv` holds intensities at five FMVSS 108 test points, as measured before re-aim. Each row names the NHTSA report and PDF page it came from. The values were extracted by script; the first sample of each of the ten models was checked against its page image. Check other rows against their reports before reusing them. The 1.0U and 0.5U columns are line maxima from 1.5°L leftward; the reports give their location (1.5–2.2°L for eight of ten models in the first sample; 4.4°L for the Leaf's 1.0U, 9.1°L and 9.9°L for the Impreza). The sample is not weighted by sales and contains two LED models and one HID model.
 
 ## Reproducibility
 
