@@ -1,15 +1,15 @@
 # Stop-Referenced Accelerometer Headlamp Levelling for Glare Reduction
 
-Code and manuscript for **Low-Cost Stop-Referenced Accelerometer Headlamp Levelling for Glare Reduction: An Irritation Model, a Calgary Simulation Study, and a Staged Experimental Protocol** (M. M. Hoque, Department of Electrical and Software Engineering, University of Calgary; draft, December 2026).
+Code and manuscript for **Low-Cost Stop-Referenced Accelerometer Headlamp Levelling for Glare Reduction: A Photometry-Based Glare Model, a Calgary Simulation Study, and a Staged Experimental Protocol** (M. M. Hoque, Department of Electrical and Software Engineering, University of Calgary; draft, December 2026).
 
-Oncoming-headlamp glare depends mostly on the illuminance at the other driver's eye, and that illuminance is very sensitive to vertical beam aim. This project:
+Vehicle load pitches headlamps upward and raises glare for oncoming drivers. "Stop-referenced" levelling uses one accelerometer and attributes tilt changes at standstill to load. The principle is established prior art. This project studies when it works and when it fails:
 
-1. builds an **irritation model** that turns aim error into an eye-illuminance multiplier and a change in de Boer rating (≈2 points per degree of upward error);
-2. proposes an **open, low-cost levelling module** built on one AEC-Q100 MEMS accelerometer, with explicit settling, wheel-tick motion gating, plausibility checks and temperature compensation;
-3. **validates it in simulation** on a 12 km Calgary-style route: half-car dynamics, City of Calgary and Alberta vertical curves, ISO 8608 roughness, speed humps, potholes, winter load changes and a −30 to +30 °C thermal swing;
-4. specifies a **staged experimental protocol** (bench, vehicle load cases, on-road photometry, human-factors rating).
+1. a **glare model** that maps vertical aim error to a change in de Boer rating, using measured photometry of 66 low-beam lamps from ten vehicle models;
+2. a **simulation study** of levelling strategies on a 12 km Calgary-style route and 60 randomised drives: half-car dynamics, ISO 8608 roughness, load changes, undetected creep, standstill disturbances, winter temperature swings and error accumulation over weeks;
+3. a **low-cost design** with wheel-tick motion gating and a door-triggered reference;
+4. a **staged experimental protocol** (bench, vehicle load cases, on-road photometry, human-factors rating).
 
-> **Simulation only.** All numerical results are model outputs under stated assumptions. No vehicle or human-subject data have been collected yet.
+> **Simulation only.** All levelling results are model outputs under stated assumptions. The model has not been validated against a vehicle, and no vehicle or human-subject data have been collected.
 
 ## Repository layout
 
@@ -19,9 +19,10 @@ Oncoming-headlamp glare depends mostly on the illuminance at the other driver's 
 ├── refs.bib                          # bibliography
 ├── figs/                             # figures used by the manuscript (PDF + PNG)
 ├── sim/
-│   ├── levelling_sim.ipynb           # documented simulation notebook (primary entry point)
-│   ├── levelling_sim.py              # original single-file script (cited in the paper)
-│   └── results/                      # generated: results.json, timeseries.npz (git-ignored)
+│   ├── levelling_sim.py              # simulation module: all models, experiments and figures
+│   ├── levelling_sim.ipynb           # notebook that runs the module and shows the results
+│   ├── data/low_beam_photometry.csv  # photometry transcribed from NHTSA FMVSS 108 test reports
+│   └── results/results.json          # generated (git-ignored)
 ├── pyproject.toml / uv.lock          # uv-managed environment
 └── README.md
 ```
@@ -36,66 +37,57 @@ uv sync            # creates .venv with numpy, scipy, matplotlib, pandas + Jupyt
 
 ## Running the simulation
 
-**Interactively:**
-
 ```bash
-uv run jupyter lab sim/levelling_sim.ipynb
+uv run python sim/levelling_sim.py                                                        # script
+uv run jupyter nbconvert --to notebook --execute --inplace sim/levelling_sim.ipynb        # notebook, headless
+uv run jupyter lab sim/levelling_sim.ipynb                                                # notebook, interactive
 ```
 
-**Headless (re-executes and saves outputs in place):**
+A full run takes about 4–5 minutes on eight cores. It writes `sim/results/results.json` and regenerates the seven data figures in `figs/`.
 
-```bash
-uv run jupyter nbconvert --to notebook --execute --inplace sim/levelling_sim.ipynb
-```
+## Headline results
 
-A full run takes about 3 minutes on a laptop. Most of that is the Monte Carlo over 300 sensor units. Set `N_MC` lower in §1 of the notebook for a quick look.
+Levelling error, mid-size car, ISO 8608 class C. P95 is the 95th percentile of absolute error over driving time.
 
-Running the notebook:
-
-- regenerates the five manuscript figures in `figs/` (set `SAVE_FIGURES = False` to leave them untouched);
-- writes `sim/results/results.json` (every statistic, plus the assumptions) and `sim/results/timeseries.npz` (drive-cycle inputs).
-
-The original script remains available and produces the same results:
-
-```bash
-uv run python sim/levelling_sim.py
-```
-
-## Notebook outline
-
-| § | Content | Paper |
-|---|---|---|
-| 1 | Setup, seeds, modelling assumptions | — |
-| 2 | Irritation model: Schmidt-Clausen–Bindels, $M_\mathrm{aim}$, worked example | §III, Table II |
-| 3 | 4-DOF half-car, parameter sets, modes, static load pitch | §V-A, Table IV |
-| 4 | Road: Calgary/Alberta vertical curves, ISO 8608, humps, potholes | §V-B |
-| 5 | Drive cycle, load events, sensor temperature | §V-B, Fig. 2 |
-| 6 | Time-domain simulation and AIS2IH-like accelerometer model | §V-A/B |
-| 7 | Levelling strategies, including the gated stop-referenced estimator (Algorithm 1) | §IV-C, §V-C |
-| 8–9 | Metrics and the Monte Carlo experiment (4 vehicle/road cases) | §V-C |
-| 10 | Levelling accuracy | §V-E, Table VI, Figs. 3–5 |
-| 11 | Winter key-off/key-on thermal drift | §V-F |
-| 12 | Vertical-curve geometry | §V-G, Table V, Fig. 6 |
-| 13 | Translation to irritation and ADB mask shift | §V-H, §VI |
-| 14–15 | Export, summary and limitations | §VIII |
-
-## Headline results (mid-size car, ISO 8608 class C, 300 sensor units)
-
-| Strategy | Levelling P95, whole route | Levelling P95, before in-motion load change | Cutoff reach at P5 |
+| Strategy | Randomised drives, P95 (95% CI) | Scripted drive, P95 | Scripted drive, P95 before in-motion load change |
 |---|---|---|---|
-| None | 2.71° | 2.71° | 48 m |
-| SR naive | 3.10° | 2.69° | 9 m |
-| SR gated | 0.44° | 0.34° | 30 m |
-| SR gated + EOL sensitivity cal. | 0.39° | **0.06°** | 31 m |
-| Rear axle-height sensor | 0.81° | 0.81° | 46 m |
+| None | 1.89° (1.75–1.97) | 2.41° | 2.41° |
+| SR naive | 1.82° (1.39–2.05) | 2.94° | 2.55° |
+| SR gated | 0.55° (0.50–0.61) | 0.60° | 0.44° |
+| SR gated + EOL calibration | 0.53° (0.48–0.58) | 0.55° | 0.35° |
+| SR gated + EOL + door logic | 0.43° (0.39–0.47) | 0.50° | 0.24° |
+| Rear axle-height sensor, trunk calibration | – | 0.29° | 0.29° |
+| Front + rear axle-height sensors | – | 0.31° | 0.31° |
 
-- A naive stop-referenced implementation is **worse than no levelling**. Creeping onto a driveway is read as load, and the beam ends up ≈3° low.
-- Settling plus motion gating meet the ±0.25° target until a load changes *while moving*; in the simulation, snow slides off the trunk at speed. Stop-only updating cannot see that change.
-- Vertical-curve geometry on Calgary streets displaces an oncoming eye by 1–3° relative to the beam. That is an order of magnitude more than the levelling residual, so **no levelling system can remove crest glare**.
+SR = stop-referenced; EOL = end-of-line sensitivity calibration.
+
+- **No accelerometer variant meets the ±0.25° target over whole drives.** Well-calibrated axle-height sensors do better. The case for the accelerometer is cost and retrofit, not accuracy.
+- A naive implementation is worse than no levelling in 69% of the drives with an undetected creep. Without a creep it is much better than none (P95 0.75° against 1.91°).
+- Main failure modes: load changes within about 2 s of stopping, load changes in motion, attitude scatter at standstill, and error accumulation over days. Stop-only updating needs an absolute in-motion correction.
+- Aim error costs little discomfort until the oncoming eye crosses the cutoff. At 50 m the median loss is 0.1–0.3 de Boer points at 0.25° and about 1.4–1.5 points at 1°. There is no single "points per degree" value.
+- Crest curves at minimum design K can displace an oncoming eye toward the beam by *up to* 1.0–2.7° for a few seconds. These are upper bounds from design standards, not measurements of Calgary streets.
+
+## Where results appear in the paper
+
+| Content | Paper |
+|---|---|
+| Glare model and photometry | §III, Table III, Fig. 1 |
+| Estimator and patent comparison | §IV-C, Algorithm 1, Table V |
+| Vehicle model, route, disturbances, strategies | §V-A to V-C, Table VII, Fig. 3 |
+| Randomised drives | §V-D, Table VIII |
+| Scripted drive, baselines, ablations | §V-E, Table IX, Figs. 4–6 |
+| Failure modes | §V-F, Fig. 7 |
+| Winter temperature swings | §V-G |
+| Vertical curves | §V-H, Table X, Fig. 8 |
+| Translation to glare; ADB mask shift | §V-I; §VI |
+
+## Photometry data
+
+`sim/data/low_beam_photometry.csv` holds intensities at five FMVSS 108 test points, as measured before re-aim. Each row names the NHTSA report and PDF page it came from. The values were extracted by script and spot-checked against page images for two lamps; check a row against its report before reusing it. The sample is not weighted by sales and contains two LED models and one HID model.
 
 ## Reproducibility
 
-Every random draw uses a fixed seed, collected in `SEEDS` in the notebook. Levelling statistics from the notebook match `levelling_sim.py` bit-for-bit. Dynamic total-pitch statistics agree to within 1e-10°, which is floating-point summation order. Exact dependency versions are pinned in `uv.lock`.
+Every random draw uses a fixed seed. Exact dependency versions are pinned in `uv.lock`.
 
 ## Building the manuscript
 
@@ -105,4 +97,4 @@ pdflatex Headlight_Glare_IEEE && bibtex Headlight_Glare_IEEE && pdflatex Headlig
 
 ## Limitations
 
-The model is a linear, small-angle half-car: it has no roll or tyre enveloping, and loads act as external forces. The mid-size parameters, anti-pitch fraction, CG height, temperature profile, hump/pothole geometry, wheel-tick resolution, thermal-compensation residual and camera model are author assumptions. The aim multiplier is fitted to three published points and is valid only up to 1°. See §VIII of the manuscript.
+The model is a linear, small-angle half-car without roll or tyre enveloping, and loads act as external forces. The mid-size parameters, standstill disturbances, anti-pitch fraction, CG height, temperature profile, hump and pothole geometry, wheel-tick resolution, compensation residual, door timing and camera model are assumptions. So are the distributions behind the randomised drives. The assumed standstill disturbance largely sets the reported accuracy. See §VIII of the manuscript.
