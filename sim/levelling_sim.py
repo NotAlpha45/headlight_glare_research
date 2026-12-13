@@ -13,7 +13,7 @@ Model
   + horizontal curves + 2 % crossfall / superelevation + left and right ISO 8608 tracks
   with partial coherence (class B or C) + speed humps + one-wheel potholes.
 * Longitudinal load transfer: pitch moment (1-anti)*ms*(ax + g sin(grade))*h_s; cornering:
-  roll moment ms*v^2*curvature*h_s.
+  roll moment ms*v^2*curvature*(h_s - roll-axis height).
 * Loads enter as external forces at their (x, y) positions.  Standstill disturbances
   (suspension stiction, brake-hold release, occupant movement) are added to the measured tilt.
 * Aim error is evaluated for each lamp at the eye of an oncoming driver.
@@ -61,7 +61,11 @@ ASSUMPTIONS: dict[str, Any] = dict(
     stick_deg=0.10,  # standstill attitude scatter (stiction, brake hold): U(+-)
     stick_prob=0.5,  # chance of one attitude shift in a stop without a load event
     sway_deg=0.02,  # rms slow occupant movement at standstill
-    door_lead_s=1.0,  # door/tailgate opens this long before the load changes
+    # load-event (door/tailgate) signal: opening U(lead) s before each load change (negative:
+    # after it starts), missed with p_miss, and a false opening in p_false of the stops without
+    # a load change.  door_ideal: one opening exactly 1 s before every load change.
+    door=dict(lead=(-1.0, 5.0), p_miss=0.05, p_false=0.5),
+    door_ideal=dict(lead=(1.0, 1.0), p_miss=0.0, p_false=0.0),
     no_door_threshold_deg=0.15,  # door-aware variant: smaller changes need a door event
     T_hot=30.0,
     T_cold=-30.0,
@@ -75,9 +79,9 @@ ASSUMPTIONS: dict[str, Any] = dict(
 
 
 # ---------------------------------------------------------------- vehicle model
-def vehicle(variant="sedan") -> dict[str, Any]:
+def vehicle(variant="sedan", roll_axis=None) -> dict[str, Any]:
     """Published full-car set (fullcar.py) with the plausibility limit of the estimator."""
-    p = fc.vehicle(variant)
+    p = fc.vehicle(variant, roll_axis)
     full = sum(static_pitch(p, m, k) for k, m in (("trunk", 250.0), ("pass_", 150.0)))
     p["plaus"] = ASSUMPTIONS["plausibility_margin"] * full
     return p
@@ -295,17 +299,18 @@ def load_timeline(T, S, stop_info, p, y_load=None):
     return L
 
 
-def door_times(stop_info):
-    """Door/tailgate openings (s).  Snow has no door signal."""
-    lead = ASSUMPTIONS["door_lead_s"]
-    return np.array(
-        sorted(
-            si["t0"] + max(e[0] - lead, 0.0)
-            for si in stop_info
-            for e in si["events"]
-            if e[1] != "snow"
-        )
-    )
+def door_times(stop_info, rng, lead=(1.0, 1.0), p_miss=0.0, p_false=0.0):
+    """Load-event (door/tailgate) signal times (s), drawn per sensor unit.  Snow has none."""
+    out = []
+    for si in stop_info:
+        ev = [e for e in si["events"] if e[1] != "snow"]
+        for e in ev:
+            dt = rng.uniform(*lead)
+            if rng.random() >= p_miss:
+                out.append(si["t0"] + max(e[0] - dt, 0.0))
+        if not ev and rng.random() < p_false:
+            out.append(si["t0"] + rng.uniform(2.0, max(si["t1"] - si["t0"] - 3.0, 2.5)))
+    return np.array(sorted(out))
 
 
 def temperature(T, stop_info):
@@ -588,6 +593,9 @@ def run_manual(T, phi_qs, stop_info):
 # ---------------------------------------------------------------- glare: measured photometry
 BETA = np.array([2.0, 1.0, 0.5, 0.0, -0.86])  # deg above the beam axis
 BETA_COLS = ["2.0U_4L", "1.0U_1.5L-L", "0.5U_1.5L-L", "H_4L", "0.86D_3.5L"]
+# 1.0U and 0.5U are line maxima from 1.5 deg L leftward; in the sample they lie at 1.5 deg L,
+# about 2.5 deg inboard of the eye.  NEAR_EYE keeps the three points at 3.5-4 deg L only.
+NEAR_EYE = np.array([True, False, False, True, True])
 
 
 def load_photometry(path=PHOTOMETRY):
@@ -609,20 +617,22 @@ def eye_angle(d, dh=0.48, aim_deg=0.0):
     return np.degrees(np.arctan(dh / d)) - aim_deg
 
 
-def intensity(cd, beta):
+def intensity(cd, beta, near_eye=False):
     """Intensity toward elevation beta; linear in log10(cd) between measured points and held
-    constant outside them."""
-    return 10 ** np.interp(-np.asarray(beta, float), -BETA, np.log10(cd))
+    constant outside them.  near_eye: use only the points at 3.5-4 deg L."""
+    m = NEAR_EYE if near_eye else np.ones(BETA.size, bool)
+    return 10 ** np.interp(-np.asarray(beta, float), -BETA[m], np.log10(cd[m]))
 
 
-def delta_w(dtheta, source, lamps, d=50.0, dh=0.48, aim_deg=0.0):
+def delta_w(dtheta, source, lamps, d=50.0, dh=0.48, aim_deg=0.0, near_eye=False):
     """de Boer change for an upward aim error dtheta (deg): (median, worst, best) over models."""
     b0 = eye_angle(d, dh, aim_deg)
     dw = np.array(
         [
             -2
             * np.log10(
-                intensity(l["cd"], b0 - np.asarray(dtheta)) / intensity(l["cd"], b0)
+                intensity(l["cd"], b0 - np.asarray(dtheta), near_eye)
+                / intensity(l["cd"], b0, near_eye)
             )
             for l in lamps.values()
             if l["source"] == source
@@ -646,7 +656,8 @@ def photometry_tables(lamps):
         }
     )
     dth = [0.25, 0.5, 0.75, 1.0, 1.4]
-    sens = {}
+    sens: dict[str, Any] = {}
+    near: dict[str, Any] = {}
     for tag, d, aim in (
         ("50m", 50.0, 0.0),
         ("100m", 100.0, 0.0),
@@ -660,7 +671,15 @@ def photometry_tables(lamps):
                 ]
                 for x in dth
             }
+            near.setdefault(tag, {})[s] = {
+                str(x): [
+                    float(np.round(v, 3))
+                    for v in delta_w(x, s, lamps, d, 0.48, aim, near_eye=True)
+                ]
+                for x in dth
+            }
     out["dW"] = sens
+    out["dW_near_eye"] = near
     worked = {}
     for s in ("halogen", "LED", "HID"):
         for x in (0.0, 0.5, 1.0, 1.4):
@@ -843,7 +862,7 @@ def vehicle_response(p, road, tracks, T, S, V, Acc, L) -> dict[str, Any]:
     U[:, 4:] = L.T
     inertia = p["ms"] * p["h_s"]
     U[:, 5] += (1 - fc.GEOMETRY["anti_pitch"]) * inertia * (Acc + G * np.sin(gamma))
-    U[:, 6] += inertia * V**2 * kap
+    U[:, 6] += p["ms"] * p["h_roll"] * V**2 * kap
     X, dX = fc.simulate(p, U, DT)
     return dict(
         T=T,
@@ -856,7 +875,7 @@ def vehicle_response(p, road, tracks, T, S, V, Acc, L) -> dict[str, Any]:
         phi=X[:, 1] - gamma,
         roll=X[:, 2],
         dz0=X[:, 0] - at("elev", S),
-        f=fc.specific_force(p, X, dX, Acc, V, kap, DT),
+        f=fc.specific_force(p, X, dX, Acc, V, kap, DT, gamma),
         road=road,
     )
 
@@ -897,7 +916,6 @@ def drive(
         dz_qs=q[:, 0],
         Tt=(temperature_overnight if overnight else temperature)(T, si),
         stops=stop_data(V),
-        doors=door_times(si),
     )
     # lamp errors under the loads alone, on the decimated time base
     D["level"] = lamp_errors(p, *(q[::DEC, i] for i in (1, 2, 0)))
@@ -922,8 +940,10 @@ OPTS: dict[str, dict[str, Any]] = {
 }
 
 
-def run_units(D, n, names, seed=99, stick_deg=None):
-    """Monte Carlo over sensor units; returns {strategy: [n x time] correction (rad)}."""
+def run_units(D, n, names, seed=99, stick_deg=None, door=None):
+    """Monte Carlo over sensor units; returns {strategy: [n x time] correction (rad)}.
+    door: parameters of the load-event signal (default ASSUMPTIONS["door"])."""
+    door = ASSUMPTIONS["door"] if door is None else door
     p, st = D["p"], D["stops"]
     idx = st["idx"]
     f, dT = D["f"][:, idx], D["Tt"][idx] - 20.0
@@ -936,6 +956,7 @@ def run_units(D, n, names, seed=99, stick_deg=None):
         dist = standstill_disturbance(D["T"], D["si"], rng, stick_deg)[idx]
         sig = u["noise"] * G
         noise = np.random.default_rng(u["seed"] + 1).normal(0, sig, (3, idx.size))
+        doors = door_times(D["si"], np.random.default_rng([u["seed"], 7]), **door)
         th: dict[tuple[str, bool], np.ndarray] = {}
         for nm in names:
             if nm == "Camera FOE (illustrative)":
@@ -949,9 +970,9 @@ def run_units(D, n, names, seed=99, stick_deg=None):
                 steps = run_naive(th[tag], st)
             else:
                 o = dict(OPTS.get(nm, {}))
-                doors = D["doors"] if o.pop("door", False) else None
+                dr = doors if o.pop("door", False) else None
                 steps = run_gated(
-                    th[tag], dT, units[cal], st, p["plaus"], doors=doors, **o
+                    th[tag], dT, units[cal], st, p["plaus"], doors=dr, **o
                 )
             for i, c in steps:
                 out[nm][k, -(-i // DEC) :] = c
@@ -1096,7 +1117,7 @@ EVENTS = [
 ]
 
 
-def event(variant, kind) -> dict[str, Any]:
+def event(variant, kind, roll_axis=None) -> dict[str, Any]:
     """One road or cornering event at constant speed on an otherwise smooth road: humps at
     40 km/h, the rest at 50 km/h; one-wheel events hit the left side; left curve, R = 140 m.
     """
@@ -1112,7 +1133,7 @@ def event(variant, kind) -> dict[str, Any]:
         z = discrete_events(s, *(([c0], []) if "hump" in kind else ([], [c0])))
     tracks = [z, z if kind.startswith("full") else 0 * s]
     T = np.arange(0.0, 300.0 / v, DT)
-    p = vehicle(variant)
+    p = vehicle(variant, roll_axis)
     L = np.zeros((3, T.size))
     D = add_eye(vehicle_response(p, road, tracks, T, v * T, 0 * T + v, 0 * T, L))
     return dict(D, p=p, t=T - c0 / v)
@@ -1187,6 +1208,75 @@ def event_study(variant):
             r[est] = float((a[1] - a[0] - q[1]) / DEG)
         out["static"][nm] = r
     return out
+
+
+ROLL_AXES = {"ground (source)": (0.0, 0.0), "0.1 m front, 0.3 m rear": (0.1, 0.3)}
+
+
+def roll_axis_study():
+    """Roll gradient and peak aim error at the 50 m eye in the R = 140 m curve, for the roll
+    axis at ground level (source) and raised."""
+    out: dict[str, Any] = {}
+    for v in fc.VEHICLES:
+        for nm, ra in ROLL_AXES.items():
+            r: dict[str, Any] = dict(
+                roll_per_g=fc.checks(vehicle(v, ra))["roll_per_g"],
+                h_roll=vehicle(v, ra)["h_roll"],
+            )
+            for kind in ("curve, normal crown", "curve, superelevated"):
+                D = event(v, kind, ra)
+                off, plane, ok = D["eye"][D_REF]
+                e = split_error(
+                    D["p"], D["phi"], D["roll"], D["dz0"], D_REF, off, plane
+                )
+                r[kind] = {k: float(np.abs(x[ok]).max() / DEG) for k, x in e.items()}
+                r[kind]["roll_deg"] = float(np.abs(D["roll"]).max() / DEG)
+            out.setdefault(v, {})[nm] = r
+    return out
+
+
+def _door(lead, p_miss=0.0, p_false=0.0):
+    return dict(lead=(lead, lead), p_miss=p_miss, p_false=p_false)
+
+
+DOOR_CASES: dict[str, tuple[dict[str, Any], float | None]] = {
+    # name: (load-event signal, start of the three later load changes after standstill (s);
+    # None = scripted schedule, 10-120 s)
+    "scripted, ideal": (ASSUMPTIONS["door_ideal"], None),
+    "scripted, false 50 %": (_door(1.0, p_false=0.5), None),
+    "scripted, false 100 %": (_door(1.0, p_false=1.0), None),
+    "scripted, default": (ASSUMPTIONS["door"], None),
+}
+for _d in (1.0, 0.5):
+    DOOR_CASES.update(
+        {
+            f"{_d:g} s, ideal": (ASSUMPTIONS["door_ideal"], _d),
+            f"{_d:g} s, lead 0 s": (_door(0.0), _d),
+            f"{_d:g} s, late 1 s": (_door(-1.0), _d),
+            f"{_d:g} s, missed 20 %": (_door(1.0, p_miss=0.2), _d),
+            f"{_d:g} s, default": (ASSUMPTIONS["door"], _d),
+        }
+    )
+
+
+def case_door(args):
+    """Load-event signal sensitivity, sedan, class C: worse-lamp levelling error of the door
+    variant and of the EOL variant without load-event logic."""
+    nm, n = args
+    door, delay = DOOR_CASES[nm]
+    D = drive("sedan", "C", None if delay is None else shifted_loads(delay))
+    drv = (D["V"] > 1.0)[::DEC]
+    slow = np.where(drv)[0][::5]
+    pre = slow[D["T"][::DEC][slow] < slide_time(D)]
+    names = ["SR gated + EOL", "SR gated + EOL + door"]
+    c = run_units(D, n, names, door=door)
+    r = {}
+    for k in names:
+        r[k] = {
+            tag: stats(apply_correction(D["level"], c[k], m)["worst"])
+            for tag, m in (("level", slow), ("level_pre", pre))
+        }
+    return nm, r
 
 
 def shifted_loads(delay):
@@ -1344,9 +1434,16 @@ def multi_week(days=60, n=4000, seed=11, gaussian_drift=False):
     hist = {k: [] for k in var}
     for _ in range(days):
         therm = np.degrees(dx * rng.uniform(10, 60, n))
-        ev = [(True, (u() - u()) + sens * m) for m in (1.5, -1.5, 0.5, -0.5)]
+        dr = a["door"]
+        ev = [
+            (rng.random(n) >= dr["p_miss"], (u() - u()) + sens * m)
+            for m in (1.5, -1.5, 0.5, -0.5)
+        ]
         ev += [
-            (False, np.where(rng.random(n) < a["stick_prob"], u() - u(), 0.0))
+            (
+                rng.random(n) < dr["p_false"],
+                np.where(rng.random(n) < a["stick_prob"], u() - u(), 0.0),
+            )
             for _ in range(10)
         ]
         shift = np.where(rng.random(n) < 0.02, rng.uniform(-0.3, 0.3, n), 0.0)
@@ -1355,10 +1452,11 @@ def multi_week(days=60, n=4000, seed=11, gaussian_drift=False):
         for k, o in var.items():
             e = err[k]
             for has_door, d in [
-                (False, therm * (kres if o["tc"] else 1.0) + night)
+                (np.zeros(n, bool), therm * (kres if o["tc"] else 1.0) + night)
             ] + ev:
-                if o.get("door") and not has_door:
-                    d = np.where(np.abs(d) < a["no_door_threshold_deg"], 0.0, d)
+                if o.get("door"):
+                    small = ~has_door & (np.abs(d) < a["no_door_threshold_deg"])
+                    d = np.where(small, 0.0, d)
                 e -= d
             e += shift
             if o.get("fix"):
@@ -1464,15 +1562,16 @@ def run_all(workers=None):
         + [("soak", x, 100) for x in (0, 1)]
     )
     results, keep, extra, sw = {}, None, {}, {}
-    with ProcessPoolExecutor(
-        workers or max(1, min(8, (os.cpu_count() or 2) - 2))
-    ) as ex:
+    n_workers = workers or max(1, min(8, (os.cpu_count() or 2) - 2))
+    with ProcessPoolExecutor(n_workers) as ex:
         fm = [ex.submit(case_main, c) for c in cases]
         fs = [ex.submit(case_sweep, s) for s in sweeps]
+        fd = [ex.submit(case_door, (nm, 100)) for nm in DOOR_CASES]
         rnd = list(ex.map(case_random, range(N_DRIVES)))
         for f in fs:
             kind, x, r = f.result()
             sw.setdefault(kind, {})[str(x)] = r
+        doors = dict(f.result() for f in fd)
         for f in fm:
             key, r, k, e = f.result()
             results[key], extra[key] = r, e
@@ -1496,6 +1595,9 @@ def run_all(workers=None):
         events={v: event_study(v) for v in fc.VEHICLES},
         coherence=coherence_study(),
         sweeps=sw,
+        door_cases=doors,
+        roll_axis=roll_axis_study(),
+        workers=n_workers,
         random_drives={
             v: dict(
                 n=N_DRIVES,

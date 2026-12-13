@@ -84,13 +84,21 @@ GEOMETRY: dict[str, Any] = dict(
     sensor_z_above_cg=0.0,
     eye_height=1.10,
     eye_lateral=3.5,  # oncoming eye, to the left of the vehicle centreline
+    # roll-axis height above ground at the front and rear axle (m); the source has none,
+    # i.e. the roll axis at ground level.  Used only for the lateral-acceleration roll moment
+    # and the gravity moment of the leaning body.
+    roll_axis=(0.0, 0.0),
 )
 
 
-def vehicle(name) -> dict[str, Any]:
-    """Parameter set plus load, lamp and sensor positions relative to the sprung CG."""
+def vehicle(name, roll_axis=None) -> dict[str, Any]:
+    """Parameter set plus load, lamp and sensor positions relative to the sprung CG.
+    roll_axis: (front, rear) roll-axis height above ground (m); default GEOMETRY."""
     g = GEOMETRY
     p = dict(VEHICLES[name], name=name)
+    hf, hr = g["roll_axis"] if roll_axis is None else roll_axis
+    p["h_ra"] = (hf * p["Lr"] + hr * p["Lf"]) / (p["Lf"] + p["Lr"])  # at the CG station
+    p["h_roll"] = p["h_s"] - p["h_ra"]  # roll arm of the sprung mass
     p["x"] = dict(
         trunk=-(p["Lr"] + g["trunk_behind_rear_axle"]),
         snow=-(p["Lr"] + g["snow_behind_rear_axle"]),
@@ -127,8 +135,8 @@ def matrices(p):
         t = np.zeros(7)  # anti-roll bar: body roll minus axle roll
         t[2], t[i], t[i + 1] = 1.0, -1.0 / T, 1.0 / T
         K += ka * np.outer(t, t)
-    # gravity on the leaning body; the source puts the roll axis at ground level
-    K[2, 2] -= p["ms"] * G * p["h_s"]
+    # gravity on the leaning body, about the roll axis (at ground level in the source)
+    K[2, 2] -= p["ms"] * G * p.get("h_roll", p["h_s"])
     Bq = np.zeros((7, 7))
     for j in range(4):
         Bq[3 + j, j] = p["kt"]
@@ -189,7 +197,7 @@ def checks(p) -> dict[str, Any]:
     u[5] = (1 - GEOMETRY["anti_pitch"]) * p["ms"] * G * p["h_s"]  # 1 g
     th_g = np.linalg.solve(K, Bq @ u)[1] / DEG
     u = np.zeros(7)
-    u[6] = p["ms"] * G * p["h_s"]
+    u[6] = p["ms"] * G * p.get("h_roll", p["h_s"])
     ph_g = np.linalg.solve(K, Bq @ u)[2] / DEG
 
     def s(m, k, y=0.0):
@@ -291,15 +299,18 @@ def eye_error(th, ph, dz, c, d, y_lamp, z_lamp, aim=0.0, y_eye=None, h_eye=None)
 
 
 # ---------------------------------------------------------------- accelerometer
-def specific_force(p, X, dX, Acc, V, kap, dt):
-    """Specific force (m/s^2) in body axes at the sensor position, [3 x n]."""
+def specific_force(p, X, dX, Acc, V, kap, dt, gamma=None):
+    """Specific force (m/s^2) in body axes at the sensor position, [3 x n].
+    Acc is along the road; gamma (rad) is the road grade, which tilts it out of the
+    horizontal (zero if not given)."""
     xs, ys, zs = p["pos_s"]
     dd = np.gradient(dX[:, :3], dt, axis=0)
     r = V * kap  # yaw rate
     dr = np.gradient(r, dt)
-    ax = Acc - r**2 * xs - dr * ys - dd[:, 1] * zs
+    g_ = np.zeros_like(Acc) if gamma is None else gamma
+    ax = Acc * np.cos(g_) - r**2 * xs - dr * ys - dd[:, 1] * zs
     ay = V * r + dr * xs - r**2 * ys - dd[:, 2] * zs
-    az = dd[:, 0] + xs * dd[:, 1] + ys * dd[:, 2] + G
+    az = Acc * np.sin(g_) + dd[:, 0] + xs * dd[:, 1] + ys * dd[:, 2] + G
     R = rotation(X[:, 1], X[:, 2])
     return np.stack([R[0, i] * ax + R[1, i] * ay + R[2, i] * az for i in range(3)])
 
