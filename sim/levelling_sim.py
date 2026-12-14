@@ -2135,7 +2135,13 @@ def fig_events(out):
         label="body roll, one wheel",
     )
     a.plot(one["t"], e["all"], color=C[0], label="aim error, one wheel")
-    a.plot(one["t"], e["roll"], color=C[1], ls="-.", label="   of which roll")
+    a.plot(
+        one["t"],
+        e["roll"],
+        color=C[1],
+        ls="-.",
+        label="roll part of aim error, one wheel",
+    )
     a.plot(
         both["t"],
         at50(both)["all"],
