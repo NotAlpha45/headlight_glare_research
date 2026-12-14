@@ -47,7 +47,7 @@ uv run jupyter lab sim/levelling_sim.ipynb                                      
 uv run python -m unittest discover tests                                                  # tests
 ```
 
-A full run takes about 2.5 minutes with 8 worker processes (6-core, 12-thread laptop CPU). It writes `sim/results/results.json` and regenerates the nine data figures in `figs/`.
+A full run takes about 7 minutes with 8 worker processes on a 6-core, 12-thread laptop CPU (Intel Core i5-11400H). It writes `sim/results/results.json` and regenerates the nine data figures in `figs/`.
 
 ## Headline results
 
@@ -63,13 +63,13 @@ Levelling error of the worse lamp at an oncoming eye 50 m ahead, ISO 8608 class 
 | Rear axle-height sensor, trunk calibration | – | – | 0.34° | 0.30° |
 | Front + rear axle-height sensors | – | – | 0.46° | 0.46° |
 
-SR = stop-referenced; EOL = end-of-line sensitivity calibration. The door signal opens U(−1, 5) s before each load change, misses 5 % of them and opens falsely at half the other stops (assumed); with an ideal signal the scripted values are 0.60° and 0.25°. Corrections are quantised to 0.05°, so differences below that are ties.
+SR = stop-referenced; EOL = end-of-line sensitivity calibration. The door signal opens U(−1, 5) s before each load change, misses 5 % of them and opens falsely at half the other stops (assumed); with an ideal signal the scripted values are 0.60° and 0.25°. Corrections are quantised to 0.05°, so differences below that are ties; the Monte Carlo standard error of the scripted P95 values is about 0.02°. Paired over the randomised drives, door logic lowers P95 by 0.09° (95 % interval 0.01–0.27°, sedan) and 0.05° (0.01–0.14°, van); calibration by only 0.03° and 0.02°. If false door openings are what cause the standstill attitude shifts, door logic gives no benefit on the scripted drive but still helps on the randomised drives (sedan 0.66° → 0.58°).
 
 - **No accelerometer variant meets the ±0.25° target over whole drives.** With centred loads, well-calibrated axle-height sensors do better, so the case for the accelerometer is then cost and retrofit, not accuracy. With loads on one side, sensors on the other side of the sedan do worse (0.64–0.71° against 0.60°).
 - A naive implementation is worse than no levelling in 26% (sedan) and 58% (van) of the 31 drives with an undetected creep (95% Wilson intervals 14–43% and 41–74%). Without a creep it is much better than none (P95 0.71° against 2.76° on the sedan).
 - Body roll matters little on straight roads (about 0.1° at 50 m) but adds up to 0.6° in a 0.14 g curve (0.5° with a raised roll axis), which pitch levelling cannot correct. Both lamps see the same roll error. A three-axis tilt estimate gives the same levelling accuracy as a two-axis one.
 - Main failure modes: load changes within about 2 s of stopping, late, missing or false door signals, load changes in motion, attitude scatter at standstill, and error accumulation over days. Stop-only updating needs an absolute in-motion correction.
-- Aim error costs little discomfort until the oncoming eye crosses the cutoff. At 50 m the median loss is 0.07–0.28 de Boer points at 0.25° and about 1.2–1.5 points at 1°, depending on whether the beam near the eye is described by all five test points or only the three at the eye's azimuth. There is no single "points per degree" value.
+- Aim error costs little discomfort until the oncoming eye crosses the cutoff. At 50 m the median loss is 0.07–0.28 de Boer points at 0.25° (halogen 0.07–0.14, LED 0.17–0.28: the two lamp types sit at opposite ends) and about 1.2–1.5 points at 1°, depending on whether the beam near the eye is described by all five test points or only the three at the eye's azimuth. There is no single "points per degree" value.
 - Crest curves at minimum design K can displace an oncoming eye toward the beam by *up to* 1.0–2.7° for a few seconds. These are upper bounds from design standards, not measurements of Calgary streets.
 
 ## Where results appear in the paper
@@ -103,4 +103,4 @@ pdflatex Headlight_Glare_IEEE && bibtex Headlight_Glare_IEEE && pdflatex Headlig
 
 ## Limitations
 
-The model is a linear, small-angle full car without tyre enveloping, with quasi-static cornering, and loads act as external forces. The two parameter sets describe older vehicles and come from a secondary source (CommonRoad, after DOT HS 807 956); no complete set was found for a current mid-size car or SUV. The sedan pitches 2.4° under 250 kg in the trunk, more than is typical. Standstill disturbances, anti-pitch fraction, lamp, sensor and load positions, temperature profile, hump and pothole geometry, wheel-tick resolution, compensation residual, door-signal timing, miss and false-opening rates, roll-axis height and camera model are assumptions. So are the distributions behind the randomised drives. The assumed standstill disturbance largely sets the reported accuracy. See §VIII of the manuscript.
+The model is a linear, small-angle full car without tyre enveloping, with quasi-static cornering, and loads act as external forces. The two parameter sets describe older vehicles and come from a secondary source (CommonRoad, after DOT HS 807 956); no complete set was found for a current mid-size car or SUV. The sedan pitches 2.4° under 250 kg in the trunk, more than is typical. Standstill disturbances, anti-pitch fraction, lamp, sensor and load positions, temperature profile, hump and pothole geometry, wheel-tick resolution, compensation residual, door-signal timing, miss and false-opening rates and their link to attitude shifts, roll-axis height and camera model are assumptions. So are the distributions behind the randomised drives. The assumed standstill disturbance largely sets the reported accuracy. See §VIII of the manuscript.

@@ -34,7 +34,12 @@ class HalfCarRegression(unittest.TestCase):
         gamma = 0.06 * np.sin(S / 150)
         s = np.arange(-20, S[-1] + 20, 0.05)
         z = fc.coherent_pair(
-            s.size, 0.05, 256e-6, *(np.random.default_rng(i) for i in (1, 2)), 1.5
+            s.size,
+            0.05,
+            256e-6,
+            np.random.default_rng(1),
+            np.random.default_rng(2),
+            1.5,
         )[0] + 9.0 * (1 - np.cos(s / 150))
         z[(s > 300) & (s < 303.7)] += 0.075
 
@@ -123,12 +128,71 @@ class SensorAndRoad(unittest.TestCase):
         self.assertAlmostEqual(fc.tilt(f, True)[25], 0.08, places=12)
         self.assertGreater(fc.tilt(f)[25], 0.08)
 
+    def test_constant_acceleration_on_a_grade(self):
+        """12% grade, 1.5 m/s^2: the specific force equals the second derivative of the
+        sensor's path plus gravity (the climb is counted once, through the heave)."""
+        p = dict(ls.vehicle("sedan"), pos_s=(0.0, 0.0, 0.0))
+        s = np.arange(-20.0, 1000.0, 0.05)
+        grade = np.full_like(s, 0.12)
+        road = dict(
+            s=s, grade=grade, elev=np.cumsum(grade * 0.05), kap=0 * s, cross=0 * s
+        )
+        T = np.arange(0.0, 20.0, ls.DT)
+        V, S, Acc = 5.0 + 1.5 * T, 5.0 * T + 0.75 * T**2, np.full_like(T, 1.5)
+        D = ls.vehicle_response(
+            p, road, [0 * s, 0 * s], T, S, V, Acc, np.zeros((3, T.size))
+        )
+        X = D["X"]
+        a = [np.gradient(np.gradient(x, ls.DT), ls.DT) for x in (S, X[:, 0])]
+        R = fc.rotation(X[:, 1], X[:, 2])
+        f_in = (a[0], 0 * T, a[1] + fc.G)
+        truth = np.stack([sum(R[j, i] * f_in[j] for j in range(3)) for i in range(3)])
+        m = (T > 10) & (T < 19)  # away from the ends of the finite differences
+        err = np.degrees(fc.tilt(D["f"]) - fc.tilt(truth))[m]
+        self.assertGreater(a[1][m].mean(), 0.17)  # the climb is in the heave
+        self.assertLess(np.abs(err).max(), 0.01)
+
+    def test_lever_arm_terms(self):
+        """Sensor off the CG, varying speed and a bump under the left track: the
+        specific force equals the second derivative of the sensor's path (full rotation)
+        plus gravity, so the lever-arm terms are right to first order."""
+        p = ls.vehicle("sedan")
+        p["pos_s"] = (
+            *p["pos_s"][:2],
+            0.3,
+        )  # the module's x, y; raised to test the z terms
+        s = np.arange(-20.0, 1000.0, 0.05)
+        flat = 0 * s
+        road = dict(s=s, grade=flat, elev=flat, kap=flat, cross=flat)
+        bump = 0.03 * np.exp(-(((s - 120.0) / 8.0) ** 2))  # left track; smooth, so the
+        # finite-difference truth is accurate
+        T = np.arange(0.0, 20.0, ls.DT)
+        V = 12.0 + 3.0 * np.sin(0.8 * T)
+        S = 12.0 * T + 3.75 * (1 - np.cos(0.8 * T))
+        Acc = 2.4 * np.cos(0.8 * T)
+        D = ls.vehicle_response(
+            p, road, [bump, flat], T, S, V, Acc, np.zeros((3, T.size))
+        )
+        X = D["X"]
+        R = fc.rotation(X[:, 1], X[:, 2])
+        r = np.asarray(p["pos_s"], dtype=float)
+        pos = np.stack([S, 0 * T, X[:, 0]]) + np.einsum("ijt,j->it", R, r)
+        a = np.gradient(np.gradient(pos, ls.DT, axis=1), ls.DT, axis=1)
+        f_in = a + np.array([0.0, 0.0, fc.G])[:, None]
+        truth = np.einsum("jit,jt->it", R, f_in)
+        m = (T > 1) & (T < 19)
+        self.assertGreater(np.ptp(np.degrees(X[m, 2])), 0.1)  # the bump rolls the body
+        for i in range(3):
+            self.assertLess(np.abs(D["f"][i] - truth[i])[m].max(), 0.02)  # m/s^2
+        err = np.degrees(fc.tilt(D["f"]) - fc.tilt(truth))[m]
+        self.assertLess(np.abs(err).max(), 0.01)
+
     def test_coherence(self):
         """The generated pair has equal spectra and the target coherence."""
         from scipy.signal import coherence
 
         a, b = fc.coherent_pair(
-            2**18, 0.05, 64e-6, *(np.random.default_rng(i) for i in (3, 4)), 1.4
+            2**18, 0.05, 64e-6, np.random.default_rng(3), np.random.default_rng(4), 1.4
         )
         self.assertAlmostEqual(a.std() / b.std(), 1.0, delta=0.03)
         n, c2 = coherence(a, b, fs=20.0, nperseg=4096)

@@ -17,3 +17,7 @@ dev = [
     "nbconvert>=7.18.0",
     "nbformat>=5.11.1",
 ]
+
+[tool.pyright]
+# the tests and the notebook import the modules in sim/ as top-level modules
+extraPaths = ["sim"]
