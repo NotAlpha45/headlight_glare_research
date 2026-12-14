@@ -47,7 +47,7 @@ uv run jupyter lab sim/levelling_sim.ipynb                                      
 uv run python -m unittest discover tests                                                  # tests
 ```
 
-A full run takes about 6 minutes with 8 worker processes on a 6-core, 12-thread laptop CPU (Intel Core i5-11400H). It writes `sim/results/results.json` and regenerates the nine data figures in `figs/`.
+A full run takes about 7 minutes with 8 worker processes on a 6-core, 12-thread laptop CPU (Intel Core i5-11400H). It writes `sim/results/results.json` and regenerates the nine data figures in `figs/`.
 
 ## Headline results
 
