@@ -1645,10 +1645,10 @@ def run_all(workers=None):
         for r, side in (("B", False), ("C", False), ("C", True))
     ]
     sweeps = (
-        [("creep", x, 100) for x in (0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)]
-        + [("delay", x, 100) for x in (0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 10.0)]
-        + [("stick", x, 100) for x in (0.0, 0.05, 0.1, 0.2)]
-        + [("soak", x, 100) for x in (0, 1)]
+        [("creep", x, N_MC) for x in (0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)]
+        + [("delay", x, N_MC) for x in (0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 10.0)]
+        + [("stick", x, N_MC) for x in (0.0, 0.05, 0.1, 0.2)]
+        + [("soak", x, N_MC) for x in (0, 1)]
     )
     results, keep, extra, sw = {}, None, {}, {}
     n_workers = workers or max(1, min(8, (os.cpu_count() or 2) - 2))
