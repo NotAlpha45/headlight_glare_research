@@ -875,7 +875,7 @@ def vehicle_response(p, road, tracks, T, S, V, Acc, L) -> dict[str, Any]:
         phi=X[:, 1] - gamma,
         roll=X[:, 2],
         dz0=X[:, 0] - at("elev", S),
-        f=fc.specific_force(p, X, dX, Acc, V, kap, DT, gamma),
+        f=fc.specific_force(p, X, dX, Acc, V, kap, DT),
         road=road,
     )
 

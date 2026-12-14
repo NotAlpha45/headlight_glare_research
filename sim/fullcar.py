@@ -299,18 +299,18 @@ def eye_error(th, ph, dz, c, d, y_lamp, z_lamp, aim=0.0, y_eye=None, h_eye=None)
 
 
 # ---------------------------------------------------------------- accelerometer
-def specific_force(p, X, dX, Acc, V, kap, dt, gamma=None):
+def specific_force(p, X, dX, Acc, V, kap, dt):
     """Specific force (m/s^2) in body axes at the sensor position, [3 x n].
-    Acc is along the road; gamma (rad) is the road grade, which tilts it out of the
-    horizontal (zero if not given)."""
+    Stations are horizontal distances (elevation is the integral of grade over them), so
+    Acc = S'' is the horizontal acceleration and the vertical acceleration of climbing a
+    grade is already in the heave state; neither needs a grade term."""
     xs, ys, zs = p["pos_s"]
     dd = np.gradient(dX[:, :3], dt, axis=0)
     r = V * kap  # yaw rate
     dr = np.gradient(r, dt)
-    g_ = np.zeros_like(Acc) if gamma is None else gamma
-    ax = Acc * np.cos(g_) - r**2 * xs - dr * ys - dd[:, 1] * zs
+    ax = Acc - r**2 * xs - dr * ys - dd[:, 1] * zs
     ay = V * r + dr * xs - r**2 * ys - dd[:, 2] * zs
-    az = Acc * np.sin(g_) + dd[:, 0] + xs * dd[:, 1] + ys * dd[:, 2] + G
+    az = dd[:, 0] + xs * dd[:, 1] + ys * dd[:, 2] + G
     R = rotation(X[:, 1], X[:, 2])
     return np.stack([R[0, i] * ax + R[1, i] * ay + R[2, i] * az for i in range(3)])
 

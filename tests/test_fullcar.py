@@ -34,7 +34,12 @@ class HalfCarRegression(unittest.TestCase):
         gamma = 0.06 * np.sin(S / 150)
         s = np.arange(-20, S[-1] + 20, 0.05)
         z = fc.coherent_pair(
-            s.size, 0.05, 256e-6, *(np.random.default_rng(i) for i in (1, 2)), 1.5
+            s.size,
+            0.05,
+            256e-6,
+            np.random.default_rng(1),
+            np.random.default_rng(2),
+            1.5,
         )[0] + 9.0 * (1 - np.cos(s / 150))
         z[(s > 300) & (s < 303.7)] += 0.075
 
@@ -123,12 +128,36 @@ class SensorAndRoad(unittest.TestCase):
         self.assertAlmostEqual(fc.tilt(f, True)[25], 0.08, places=12)
         self.assertGreater(fc.tilt(f)[25], 0.08)
 
+    def test_constant_acceleration_on_a_grade(self):
+        """12% grade, 1.5 m/s^2: the specific force equals the second derivative of the
+        sensor's path plus gravity (the climb is counted once, through the heave)."""
+        p = dict(ls.vehicle("sedan"), pos_s=(0.0, 0.0, 0.0))
+        s = np.arange(-20.0, 1000.0, 0.05)
+        grade = np.full_like(s, 0.12)
+        road = dict(
+            s=s, grade=grade, elev=np.cumsum(grade * 0.05), kap=0 * s, cross=0 * s
+        )
+        T = np.arange(0.0, 20.0, ls.DT)
+        V, S, Acc = 5.0 + 1.5 * T, 5.0 * T + 0.75 * T**2, np.full_like(T, 1.5)
+        D = ls.vehicle_response(
+            p, road, [0 * s, 0 * s], T, S, V, Acc, np.zeros((3, T.size))
+        )
+        X = D["X"]
+        a = [np.gradient(np.gradient(x, ls.DT), ls.DT) for x in (S, X[:, 0])]
+        R = fc.rotation(X[:, 1], X[:, 2])
+        f_in = (a[0], 0 * T, a[1] + fc.G)
+        truth = np.stack([sum(R[j, i] * f_in[j] for j in range(3)) for i in range(3)])
+        m = (T > 10) & (T < 19)  # away from the ends of the finite differences
+        err = np.degrees(fc.tilt(D["f"]) - fc.tilt(truth))[m]
+        self.assertGreater(a[1][m].mean(), 0.17)  # the climb is in the heave
+        self.assertLess(np.abs(err).max(), 0.01)
+
     def test_coherence(self):
         """The generated pair has equal spectra and the target coherence."""
         from scipy.signal import coherence
 
         a, b = fc.coherent_pair(
-            2**18, 0.05, 64e-6, *(np.random.default_rng(i) for i in (3, 4)), 1.4
+            2**18, 0.05, 64e-6, np.random.default_rng(3), np.random.default_rng(4), 1.4
         )
         self.assertAlmostEqual(a.std() / b.std(), 1.0, delta=0.03)
         n, c2 = coherence(a, b, fs=20.0, nperseg=4096)
