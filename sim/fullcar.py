@@ -303,7 +303,8 @@ def specific_force(p, X, dX, Acc, V, kap, dt):
     """Specific force (m/s^2) in body axes at the sensor position, [3 x n].
     Stations are horizontal distances (elevation is the integral of grade over them), so
     Acc = S'' is the horizontal acceleration and the vertical acceleration of climbing a
-    grade is already in the heave state; neither needs a grade term."""
+    grade is already in the heave state; neither needs a grade term.  V is likewise the
+    horizontal speed (0.7 % below the speed along the road on a 12 % grade)."""
     xs, ys, zs = p["pos_s"]
     dd = np.gradient(dX[:, :3], dt, axis=0)
     r = V * kap  # yaw rate

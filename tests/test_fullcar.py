@@ -152,6 +152,41 @@ class SensorAndRoad(unittest.TestCase):
         self.assertGreater(a[1][m].mean(), 0.17)  # the climb is in the heave
         self.assertLess(np.abs(err).max(), 0.01)
 
+    def test_lever_arm_terms(self):
+        """Sensor off the CG, varying speed and a bump under the left track: the
+        specific force equals the second derivative of the sensor's path (full rotation)
+        plus gravity, so the lever-arm terms are right to first order."""
+        p = ls.vehicle("sedan")
+        p["pos_s"] = (
+            *p["pos_s"][:2],
+            0.3,
+        )  # the module's x, y; raised to test the z terms
+        s = np.arange(-20.0, 1000.0, 0.05)
+        flat = 0 * s
+        road = dict(s=s, grade=flat, elev=flat, kap=flat, cross=flat)
+        bump = 0.03 * np.exp(-(((s - 120.0) / 8.0) ** 2))  # left track; smooth, so the
+        # finite-difference truth is accurate
+        T = np.arange(0.0, 20.0, ls.DT)
+        V = 12.0 + 3.0 * np.sin(0.8 * T)
+        S = 12.0 * T + 3.75 * (1 - np.cos(0.8 * T))
+        Acc = 2.4 * np.cos(0.8 * T)
+        D = ls.vehicle_response(
+            p, road, [bump, flat], T, S, V, Acc, np.zeros((3, T.size))
+        )
+        X = D["X"]
+        R = fc.rotation(X[:, 1], X[:, 2])
+        r = np.asarray(p["pos_s"], dtype=float)
+        pos = np.stack([S, 0 * T, X[:, 0]]) + np.einsum("ijt,j->it", R, r)
+        a = np.gradient(np.gradient(pos, ls.DT, axis=1), ls.DT, axis=1)
+        f_in = a + np.array([0.0, 0.0, fc.G])[:, None]
+        truth = np.einsum("jit,jt->it", R, f_in)
+        m = (T > 1) & (T < 19)
+        self.assertGreater(np.ptp(np.degrees(X[m, 2])), 0.1)  # the bump rolls the body
+        for i in range(3):
+            self.assertLess(np.abs(D["f"][i] - truth[i])[m].max(), 0.02)  # m/s^2
+        err = np.degrees(fc.tilt(D["f"]) - fc.tilt(truth))[m]
+        self.assertLess(np.abs(err).max(), 0.01)
+
     def test_coherence(self):
         """The generated pair has equal spectra and the target coherence."""
         from scipy.signal import coherence
