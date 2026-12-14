@@ -299,17 +299,22 @@ def load_timeline(T, S, stop_info, p, y_load=None):
     return L
 
 
-def door_times(stop_info, rng, lead=(1.0, 1.0), p_miss=0.0, p_false=0.0):
-    """Load-event (door/tailgate) signal times (s), drawn per sensor unit.  Snow has none."""
+def door_times(stop_info, rng, lead=(1.0, 1.0), p_miss=0.0, p_false=0.0, false_at=None):
+    """Load-event (door/tailgate) signal times (s), drawn per sensor unit.  Snow has none.
+    false_at: if a dict, receives {stop index: time of the false opening after standstill}.
+    """
     out = []
-    for si in stop_info:
+    for j, si in enumerate(stop_info):
         ev = [e for e in si["events"] if e[1] != "snow"]
         for e in ev:
             dt = rng.uniform(*lead)
             if rng.random() >= p_miss:
                 out.append(si["t0"] + max(e[0] - dt, 0.0))
         if not ev and rng.random() < p_false:
-            out.append(si["t0"] + rng.uniform(2.0, max(si["t1"] - si["t0"] - 3.0, 2.5)))
+            t = rng.uniform(2.0, max(si["t1"] - si["t0"] - 3.0, 2.5))
+            out.append(si["t0"] + t)
+            if false_at is not None:
+                false_at[j] = t
     return np.array(sorted(out))
 
 
@@ -385,21 +390,25 @@ def eol_calibrated(unit):
     return dict(unit, sx=unit["sx"] * r, sy=unit["sy"] * r, sz=unit["sz"] * r)
 
 
-def standstill_disturbance(T, stop_info, rng, stick_deg=None):
+def standstill_disturbance(T, stop_info, rng, stick_deg=None, shift_at=None):
     """Pseudo-tilt (rad) at standstill.  Suspension stiction and brake hold park the body
     slightly away from equilibrium; that offset is redrawn at each load event, and in half of
     the other stops once at a random time.  Slow occupant sway is added.  Driving shakes the
     body back to equilibrium, so a redrawn offset becomes an error of a stop-referenced
-    estimate."""
+    estimate.  shift_at ({stop index: time}, optional): in stops without a load event the
+    shift happens 1 s after the given time (a false door opening) and only there; the random
+    draws are made as usual, so the rest of the disturbance is unchanged."""
     a = ASSUMPTIONS
     amp = (a["stick_deg"] if stick_deg is None else stick_deg) * DEG
     D = np.zeros_like(T)
-    for si in stop_info:
+    for j, si in enumerate(stop_info):
         i0, i1 = np.searchsorted(T, [si["t0"], si["t1"]])
         seg = np.full(i1 - i0, rng.uniform(-amp, amp))
         times = [e[0] + e[3] for e in si["events"]]
         if not times and rng.random() < a["stick_prob"]:
             times = [rng.uniform(4.0, max(si["t1"] - si["t0"] - 2.0, 5.0))]
+        if shift_at is not None and not si["events"]:
+            times = [shift_at[j] + 1.0] if j in shift_at else []
         for t in times:
             seg[int(t / DT) :] = rng.uniform(-amp, amp)
         if stick_deg != 0:
@@ -773,6 +782,25 @@ def stats(e_rad, lamps=None, dh=0.5):
     return r
 
 
+def unit_bootstrap(errs, n_boot=200, seed=3):
+    """Monte Carlo uncertainty of the P95 over sensor units.  errs: {name: [units x time]
+    error (rad)}, all on the same units.  Units are resampled together, so differences are
+    paired.  Returns {name: standard error (deg)} and {"a - b": [P95 difference, 2.5 %,
+    97.5 %] (deg)} for consecutive names."""
+    a = {k: np.abs(v) / DEG for k, v in errs.items()}
+    n = next(iter(a.values())).shape[0]
+    idx = np.random.default_rng(seed).integers(0, n, (n_boot, n))
+    boot = {k: np.array([np.percentile(v[i], 95) for i in idx]) for k, v in a.items()}
+    names = list(a)
+    se = {k: float(b.std(ddof=1)) for k, b in boot.items()}
+    diff = {}
+    for x, y in zip(names, names[1:]):
+        d0 = float(np.percentile(a[x], 95) - np.percentile(a[y], 95))
+        lo, hi = np.percentile(boot[x] - boot[y], [2.5, 97.5])
+        diff[f"{x} - {y}"] = [d0, float(lo), float(hi)]
+    return se, diff
+
+
 def cutoff_reach(p05_deg, lamp_h=0.6, aim=0.0125):
     """Road intercept (m) of the cutoff of a lamp aimed at -1.25 %, shifted by the P5 error."""
     return lamp_h / np.tan(np.arctan(aim) - min(p05_deg, 0.0) * DEG)
@@ -942,8 +970,10 @@ OPTS: dict[str, dict[str, Any]] = {
 
 def run_units(D, n, names, seed=99, stick_deg=None, door=None):
     """Monte Carlo over sensor units; returns {strategy: [n x time] correction (rad)}.
-    door: parameters of the load-event signal (default ASSUMPTIONS["door"])."""
-    door = ASSUMPTIONS["door"] if door is None else door
+    door: parameters of the load-event signal (default ASSUMPTIONS["door"]); with
+    shift=True a false opening causes the standstill attitude shift of its stop."""
+    door = dict(ASSUMPTIONS["door"] if door is None else door)
+    shift = door.pop("shift", False)
     p, st = D["p"], D["stops"]
     idx = st["idx"]
     f, dT = D["f"][:, idx], D["Tt"][idx] - 20.0
@@ -953,10 +983,13 @@ def run_units(D, n, names, seed=99, stick_deg=None, door=None):
         u = make_unit(urng)
         units = dict(raw=u, cal=eol_calibrated(u))
         rng = np.random.default_rng(u["seed"])
-        dist = standstill_disturbance(D["T"], D["si"], rng, stick_deg)[idx]
+        f_at: dict[int, float] | None = {} if shift else None
+        doors = door_times(
+            D["si"], np.random.default_rng([u["seed"], 7]), **door, false_at=f_at
+        )
+        dist = standstill_disturbance(D["T"], D["si"], rng, stick_deg, f_at)[idx]
         sig = u["noise"] * G
         noise = np.random.default_rng(u["seed"] + 1).normal(0, sig, (3, idx.size))
-        doors = door_times(D["si"], np.random.default_rng([u["seed"], 7]), **door)
         th: dict[tuple[str, bool], np.ndarray] = {}
         for nm in names:
             if nm == "Camera FOE (illustrative)":
@@ -1029,6 +1062,11 @@ def case_main(args):
                 r["by_distance"][f"{d:g}"] = {k: stats(v) for k, v in e.items()}
         res[nm] = r
     extra = dict(split=motion_split(D, drv))
+    core = ["SR gated", "SR gated + EOL", "SR gated + EOL + door"]
+    se, diff = unit_bootstrap(
+        {k: apply_correction(D["level"], c[k], slow)["worst"] for k in core}
+    )
+    extra["mc"] = dict(p95_se=se, paired=diff)
     keep = None
     if key == "sedan_C":
         keep = dict(
@@ -1235,8 +1273,8 @@ def roll_axis_study():
     return out
 
 
-def _door(lead, p_miss=0.0, p_false=0.0):
-    return dict(lead=(lead, lead), p_miss=p_miss, p_false=p_false)
+def _door(lead, p_miss=0.0, p_false=0.0, **kw):
+    return dict(lead=(lead, lead), p_miss=p_miss, p_false=p_false, **kw)
 
 
 DOOR_CASES: dict[str, tuple[dict[str, Any], float | None]] = {
@@ -1246,6 +1284,10 @@ DOOR_CASES: dict[str, tuple[dict[str, Any], float | None]] = {
     "scripted, false 50 %": (_door(1.0, p_false=0.5), None),
     "scripted, false 100 %": (_door(1.0, p_false=1.0), None),
     "scripted, default": (ASSUMPTIONS["door"], None),
+    # a false opening is someone getting in, out or leaning on the car: it causes the stop's
+    # attitude shift (same shift rate as the default, 50 % of stops without a load change)
+    "scripted, false 50 %, shift": (_door(1.0, p_false=0.5, shift=True), None),
+    "scripted, default, shift": (dict(ASSUMPTIONS["door"], shift=True), None),
 }
 for _d in (1.0, 0.5):
     DOOR_CASES.update(
@@ -1270,12 +1312,16 @@ def case_door(args):
     pre = slow[D["T"][::DEC][slow] < slide_time(D)]
     names = ["SR gated + EOL", "SR gated + EOL + door"]
     c = run_units(D, n, names, door=door)
-    r = {}
+    r: dict[str, Any] = {}
     for k in names:
         r[k] = {
             tag: stats(apply_correction(D["level"], c[k], m)["worst"])
             for tag, m in (("level", slow), ("level_pre", pre))
         }
+    se, diff = unit_bootstrap(
+        {k: apply_correction(D["level"], c[k], slow)["worst"] for k in names}
+    )
+    r["mc"] = dict(p95_se=se, paired=diff)
     return nm, r
 
 
@@ -1351,7 +1397,16 @@ def case_random(k):
     return {v: random_drive(v, k) for v in fc.VEHICLES}
 
 
-def random_drive(variant, k):
+DOOR_SHIFT = ["SR gated + EOL", "SR gated + EOL + door"]
+
+
+def case_random_shift(k):
+    """Randomised drive with false door openings that cause the stop's attitude shift."""
+    door = dict(ASSUMPTIONS["door"], shift=True)
+    return {v: random_drive(v, k, door, DOOR_SHIFT) for v in fc.VEHICLES}
+
+
+def random_drive(variant, k, door=None, names=None):
     rng = np.random.default_rng(5000 + k)
     stops = random_stops(rng)
     people = next(abs(s["events"][0][2]) for s in stops if s["st"] == 5900)
@@ -1362,7 +1417,11 @@ def random_drive(variant, k):
     D = drive(variant, "C", stops, seed=7000 + k, y_load=y_load)
     drv = np.where((D["V"] > 1.0)[::DEC])[0][::5]
     none = np.zeros((1, D["T"][::DEC].size))
-    c = {"None": none, **run_units(D, N_UNITS_PER_DRIVE, CORE, seed=9000 + k)}
+    names = CORE if names is None else names
+    c = {
+        "None": none,
+        **run_units(D, N_UNITS_PER_DRIVE, names, seed=9000 + k, door=door),
+    }
     q = D["phi_qs"][::DEC]
     err, pitch = {}, {}
     for nm, v in c.items():
@@ -1403,7 +1462,37 @@ def summarise_random(runs, seed=1):
             pct_drives_worse_than_none=float(100 * np.mean(bad)),
             pct_creep_drives_worse_than_none=float(100 * np.mean(bad[has_creep])),
         )
+    # paired differences of the pooled P95: both strategies run on the same drives and units
+    out["paired"] = {
+        f"{x} - {y}": paired_p95(runs, x, y, draws) for x, y in zip(CORE[1:], CORE[2:])
+    }
     out["n_creep"] = int(has_creep.sum())
+    return out
+
+
+def paired_p95(runs, x, y, draws):
+    """Difference of the pooled P95 (deg) of strategies x and y, with a 95 % bootstrap interval
+    over drives; both strategies are resampled with the same drives."""
+    ex = [r["err"][x].ravel() for r in runs]
+    ey = [r["err"][y].ravel() for r in runs]
+    d = [
+        np.percentile(np.concatenate([ex[i] for i in dr]), 95)
+        - np.percentile(np.concatenate([ey[i] for i in dr]), 95)
+        for dr in draws
+    ]
+    d0 = np.percentile(np.concatenate(ex), 95) - np.percentile(np.concatenate(ey), 95)
+    lo, hi = np.percentile(d, [2.5, 97.5])
+    return [float(d0), float(lo), float(hi)]
+
+
+def summarise_shift(runs, seed=1):
+    """Pooled P95 of the two door-shift strategies and their paired difference."""
+    draws = np.random.default_rng(seed).integers(0, len(runs), (300, len(runs)))
+    out: dict[str, Any] = {
+        k: float(np.percentile(np.concatenate([r["err"][k].ravel() for r in runs]), 95))
+        for k in DOOR_SHIFT
+    }
+    out["paired"] = paired_p95(runs, DOOR_SHIFT[0], DOOR_SHIFT[1], draws)
     return out
 
 
@@ -1566,8 +1655,9 @@ def run_all(workers=None):
     with ProcessPoolExecutor(n_workers) as ex:
         fm = [ex.submit(case_main, c) for c in cases]
         fs = [ex.submit(case_sweep, s) for s in sweeps]
-        fd = [ex.submit(case_door, (nm, 100)) for nm in DOOR_CASES]
+        fd = [ex.submit(case_door, (nm, N_MC)) for nm in DOOR_CASES]
         rnd = list(ex.map(case_random, range(N_DRIVES)))
+        rnd_shift = list(ex.map(case_random_shift, range(N_DRIVES)))
         for f in fs:
             kind, x, r = f.result()
             sw.setdefault(kind, {})[str(x)] = r
@@ -1592,6 +1682,7 @@ def run_all(workers=None):
         results=results,
         creep_event=extra["sedan_C"]["creep"],
         motion_split={k: e["split"] for k, e in extra.items()},
+        monte_carlo={k: e["mc"] for k, e in extra.items()},
         events={v: event_study(v) for v in fc.VEHICLES},
         coherence=coherence_study(),
         sweeps=sw,
@@ -1605,6 +1696,9 @@ def run_all(workers=None):
                 **summarise_random([r[v] for r in rnd]),
             )
             for v in fc.VEHICLES
+        },
+        random_drives_door_shift={
+            v: summarise_shift([r[v] for r in rnd_shift]) for v in fc.VEHICLES
         },
         multi_week=dict(uniform=multi_week(), gaussian=multi_week(gaussian_drift=True)),
         overnight_60K=overnight(),
@@ -1694,14 +1788,21 @@ def fig_beam(lamps):
             BETA,
             l["cd"],
             ls=sty[s],
-            marker=mk[s],
-            ms=3,
             lw=0.9,
             color=col[s],
             alpha=0.85,
             label=None if s in seen else f"{s} ({n} model{'s' if n > 1 else ''})",
         )
+        for m, face in ((NEAR_EYE, col[s]), (~NEAR_EYE, "white")):
+            ax.plot(
+                BETA[m], l["cd"][m], ls="none", marker=mk[s], ms=3, mew=0.7,
+                color=col[s], mfc=face, alpha=0.85,
+            )  # fmt: skip
         seen.add(s)
+    ax.plot(
+        [], [], ls="none", marker="o", ms=3, mew=0.7, color=GRAY, mfc="white",
+        label="line maximum, inboard\n(not in near-eye profile)",
+    )  # fmt: skip
     for d, ha, pre, post in ((50, "left", " ", ""), (100, "right", "", " ")):
         b = eye_angle(d)
         ax.axvline(b, color=GRAY, lw=0.8, ls=":")
